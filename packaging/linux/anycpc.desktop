@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=AnyCPC
+GenericName=Amstrad CPC Emulator
+Comment=Emulate the Amstrad CPC home computer
+Exec=anycpc
+TryExec=anycpc
+Icon=anycpc
+Terminal=false
+Categories=Game;Emulator;
+Keywords=Amstrad;CPC;Emulator;Retro;
+StartupNotify=true

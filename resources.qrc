@@ -1,0 +1,26 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="roms/amsdos.rom">assets/roms/amsdos.rom</file>
+        <file alias="roms/basic464.rom">assets/roms/basic464.rom</file>
+        <file alias="roms/basic6128.rom">assets/roms/basic6128.rom</file>
+        <file alias="roms/basic664.rom">assets/roms/basic664.rom</file>
+        <file alias="roms/os464.rom">assets/roms/os464.rom</file>
+        <file alias="roms/os6128.rom">assets/roms/os6128.rom</file>
+        <file alias="roms/os664.rom">assets/roms/os664.rom</file>
+        <file alias="shaders/phosphor.frag">assets/shaders/phosphor.frag</file>
+        <file alias="shaders/post_fx.frag">assets/shaders/post_fx.frag</file>
+        <file alias="shaders/post_fx.vert">assets/shaders/post_fx.vert</file>
+        <file alias="sounds/drive_motor.raw">assets/sounds/drive_motor.raw</file>
+        <file alias="sounds/next_track.raw">assets/sounds/next_track.raw</file>
+        <file alias="sounds/previous_track.raw">assets/sounds/previous_track.raw</file>
+        <file alias="sounds/seek_back_long.raw">assets/sounds/seek_back_long.raw</file>
+        <file alias="sounds/seek_back_short.raw">assets/sounds/seek_back_short.raw</file>
+        <file alias="sounds/seek_back_very_short.raw">assets/sounds/seek_back_very_short.raw</file>
+        <file alias="sounds/seek_forward_long.raw">assets/sounds/seek_forward_long.raw</file>
+        <file alias="sounds/seek_forward_short.raw">assets/sounds/seek_forward_short.raw</file>
+        <file alias="sounds/seek_forward_very_short.raw">assets/sounds/seek_forward_very_short.raw</file>
+        <file>data/icons/disk_a.svg</file>
+        <file>data/icons/disk_b.svg</file>
+        <file>data/icons/monitor.svg</file>
+    </qresource>
+</RCC>

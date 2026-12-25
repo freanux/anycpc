@@ -1,0 +1,56 @@
+#ifndef MONITORSETTINGSDIALOG_HPP
+#define MONITORSETTINGSDIALOG_HPP
+
+#include <QDialog>
+#include <QString>
+
+#include "EmulationTypes.hpp"
+
+#include <functional>
+
+class QHBoxLayout;
+class QCheckBox;
+class QDoubleSpinBox;
+class QSlider;
+
+class MonitorSettingsDialog final : public QDialog
+{
+public:
+    using PreviewCallback = std::function<void(const MonitorSettings&)>;
+
+    explicit MonitorSettingsDialog(const MonitorSettings& settings,
+                                   PreviewCallback preview_callback,
+                                   QWidget *parent = nullptr);
+
+    const MonitorSettings& monitor_settings() const;
+
+private:
+    struct Control {
+        QSlider *slider;
+        QDoubleSpinBox *value;
+        double step;
+    };
+
+    MonitorSettings settings;
+    PreviewCallback preview_callback;
+    Control brightness;
+    Control contrast;
+    Control vertical_hold;
+    Control scanline_intensity;
+    Control rgb_shift;
+    Control monitor_snow;
+    Control long_wave_distortion;
+    Control short_wave_distortion;
+    Control curvature;
+    Control border_rounding;
+    Control corner_smoothness;
+    QCheckBox *phosphor_persistence;
+
+    Control add_control(QHBoxLayout *layout, const QString& title,
+                        double minimum, double maximum, double step,
+                        int decimals, const QString& suffix = {});
+    void set_controls(const MonitorSettings& new_settings, bool preview);
+    void update_settings(bool preview = true);
+};
+
+#endif // MONITORSETTINGSDIALOG_HPP

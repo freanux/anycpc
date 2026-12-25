@@ -1,0 +1,29 @@
+pkgname=anycpc
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Amstrad CPC emulator'
+arch=('x86_64')
+url='https://www.frogkick.ch/git/anycpc.git'
+# TODO: Set license once the upstream license is documented.
+depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'openal>=1.21.0'
+         'qt6-base' 'qt6-svg' 'sdl2-compat' 'zlib')
+
+# Set the URL and SHA-256 of the release tarball.
+source=("${pkgname}-${pkgver}.tar.gz::REPLACE_WITH_SOURCE_URL")
+sha256sums=('REPLACE_WITH_SHA256')
+# Match the top-level directory of the extracted tarball.
+_sourcedir="${pkgname}-${pkgver}"
+
+build() {
+    mkdir -p "$srcdir/build"
+    cd "$srcdir/build"
+    # The second rcc pass needs a native object with the resource data.
+    qmake6 "$srcdir/$_sourcedir/AnyCPC.pro" CONFIG+=release PREFIX=/usr \
+        'RCC_CXX=$(CXX) $(CXXFLAGS) -fno-lto'
+    make
+}
+
+package() {
+    cd "$srcdir/build"
+    make INSTALL_ROOT="$pkgdir" install
+}
