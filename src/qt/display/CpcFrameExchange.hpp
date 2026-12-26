@@ -13,11 +13,13 @@
 struct CpcPresentationFrame {
     std::vector<rgb_t> pixels;
     float timer = 0.0f;
-    MonitorType monitor_type = MonitorType::Colour;
+    MonitorType monitor_type = MonitorType::CtmColour;
+    float gt_beam_fwhm = MonitorSettings{}.gt_beam_fwhm;
+    CtmMaskSettings ctm_mask;
     bool phosphor_persistence = MonitorSettings{}.phosphor_persistence;
     std::uint64_t phosphor_generation = 0;
     std::uint64_t sequence = 0;
-    float scanline_intensity = 0.075f;
+    float scanline_intensity = MonitorSettings{}.scanline_intensity;
     float rgb_shift = 0.5f;
     float monitor_snow = 0.0f;
     float long_wave_distortion = 0.0f;

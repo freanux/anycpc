@@ -8,7 +8,7 @@
 
 #include <functional>
 
-class QHBoxLayout;
+class QFormLayout;
 class QCheckBox;
 class QDoubleSpinBox;
 class QSlider;
@@ -44,9 +44,11 @@ private:
     Control curvature;
     Control border_rounding;
     Control corner_smoothness;
+    Control gt_beam_fwhm;
     QCheckBox *phosphor_persistence;
+    std::array<Control, CtmMaskParameters.size()> ctm_controls{};
 
-    Control add_control(QHBoxLayout *layout, const QString& title,
+    Control add_control(QFormLayout *layout, const QString& title,
                         double minimum, double maximum, double step,
                         int decimals, const QString& suffix = {});
     void set_controls(const MonitorSettings& new_settings, bool preview);

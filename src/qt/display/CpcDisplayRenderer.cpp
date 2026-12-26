@@ -2,6 +2,7 @@
 
 #include "CRTC.hpp"
 #include "CpcDisplayWindow.hpp"
+#include "MemoryReader.hpp"
 #include "Resources.hpp"
 #include "Texture.hpp"
 #include "VBO.hpp"
@@ -18,6 +19,10 @@
 #include <stdexcept>
 
 namespace {
+
+constexpr std::array<std::array<float, 3>, 3> GtPhosphorColours{{
+    {0.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 1.0f}, {1.0f, 0.75f, 0.0f}
+}};
 
 bool select_default_color_buffer(GLuint framebuffer_object)
 {
@@ -235,41 +240,60 @@ void CpcDisplayRenderer::create_gl_objects()
 
     Resources resources;
 
-    ShaderData post_fx_data;
-    post_fx_data.read_program(resources.get_plain("shaders/post_fx.vert"),
-                              ShaderData::ProgramVertex);
-    post_fx_data.read_program(resources.get_plain("shaders/post_fx.frag"),
-                              ShaderData::ProgramFragment);
-    post_fx_shader = new Shader(post_fx_data);
-    post_fx_shader->activate();
-    post_fx_shader->set_value(post_fx_shader->get_location("tex"), 0);
-    post_fx_phosphor_location = post_fx_shader->get_location("use_phosphor");
-    post_fx_time_location = post_fx_shader->get_location("time");
-    post_fx_monitor_type_location = post_fx_shader->get_location("monitor_type");
-    post_fx_scanline_intensity_location = post_fx_shader->get_location("scanline_intensity");
-    post_fx_rgb_shift_location = post_fx_shader->get_location("rgb_shift");
-    post_fx_snow_location = post_fx_shader->get_location("snow");
-    post_fx_long_wave_distortion_location = post_fx_shader->get_location("long_wave_distortion");
-    post_fx_short_wave_distortion_location = post_fx_shader->get_location("short_wave_distortion");
-    post_fx_contrast_location = post_fx_shader->get_location("contrast");
-    post_fx_brightness_location = post_fx_shader->get_location("brightness");
-    post_fx_cornersize_location = post_fx_shader->get_location("cornersize");
-    post_fx_cornersmooth_location = post_fx_shader->get_location("cornersmooth");
-    post_fx_curvature_location = post_fx_shader->get_location("curvature");
-    post_fx_show_beam_location = post_fx_shader->get_location("show_beam");
-    post_fx_beam_position_location = post_fx_shader->get_location("beam_position");
+    const auto read_source = [&resources](const char *name) {
+        const auto& resource = resources.get_plain(name);
+        std::string source(resource.get_size(), '\0');
+        resource.read(source.data(), source.size());
+        return source;
+    };
+    const std::string common = "#version 330\n" + read_source("shaders/crt.glsl") + "\n";
+    ShaderData shader_data;
+    shader_data.read_program(resources.get_plain("shaders/crt.vert"), ShaderData::ProgramVertex);
+    const auto load_fragment = [&](const char *name) {
+        const std::string source = common + read_source(name);
+        const MemoryReader data(name, source.data(), source.size());
+        shader_data.read_program(data, ShaderData::ProgramFragment);
+    };
+    const auto load_post = [&](PostFxProgram& program, const char *name, bool ctm) {
+        load_fragment(name);
+        program.shader = new Shader(shader_data);
+        Shader& shader = *program.shader;
+        shader.activate();
+        shader.set_value(shader.get_location("tex"), 0);
+        program.time = shader.get_location("time");
+        program.scanline_intensity = shader.get_location("scanline_intensity");
+        program.rgb_shift = shader.get_location("rgb_shift");
+        program.snow = shader.get_location("snow");
+        program.long_wave_distortion = shader.get_location("long_wave_distortion");
+        program.short_wave_distortion = shader.get_location("short_wave_distortion");
+        program.contrast = shader.get_location("contrast");
+        program.brightness = shader.get_location("brightness");
+        program.cornersize = shader.get_location("cornersize");
+        program.cornersmooth = shader.get_location("cornersmooth");
+        program.curvature = shader.get_location("curvature");
+        program.show_beam = shader.get_location("show_beam");
+        program.beam_position = shader.get_location("beam_position");
+        if (ctm) {
+            program.face = shader.get_location("ctm_face_mm");
+            program.lattice = shader.get_location("ctm_lattice");
+            program.controls = shader.get_location("ctm_controls");
+        } else {
+            program.use_phosphor = shader.get_location("use_phosphor");
+            program.phosphor_colour = shader.get_location("phosphor_colour");
+            program.gt_beam_fwhm = shader.get_location("gt_beam_fwhm");
+        }
+    };
+    load_post(ctm_post, "shaders/ctm.frag", true);
+    load_post(gt_post, "shaders/gt.frag", false);
 
     try {
-        ShaderData phosphor_data;
-        phosphor_data.read_program(resources.get_plain("shaders/post_fx.vert"),
-                                   ShaderData::ProgramVertex);
-        phosphor_data.read_program(resources.get_plain("shaders/phosphor.frag"),
-                                   ShaderData::ProgramFragment);
-        phosphor_shader = new Shader(phosphor_data);
+        load_fragment("shaders/phosphor.frag");
+        phosphor_shader = new Shader(shader_data);
         phosphor_shader->activate();
         phosphor_shader->set_value(phosphor_shader->get_location("tex"), 0);
         phosphor_shader->set_value(phosphor_shader->get_location("previous"), 1);
-        phosphor_monitor_type_location = phosphor_shader->get_location("monitor_type");
+        phosphor_monochrome_location = phosphor_shader->get_location("monochrome");
+        phosphor_brightness_location = phosphor_shader->get_location("brightness");
         phosphor_rgb_shift_location = phosphor_shader->get_location("rgb_shift");
         source_textures[1] = new Texture(CRTC::VideoWidth, CRTC::VideoHeight);
         create_phosphor_buffer();
@@ -317,8 +341,10 @@ void CpcDisplayRenderer::delete_gl_objects()
     delete_phosphor_objects();
     delete vbo;
     vbo = nullptr;
-    delete post_fx_shader;
-    post_fx_shader = nullptr;
+    delete gt_post.shader;
+    gt_post.shader = nullptr;
+    delete ctm_post.shader;
+    ctm_post.shader = nullptr;
     delete source_textures[0];
     source_textures[0] = nullptr;
     source_sequences[0] = 0;
@@ -327,7 +353,8 @@ void CpcDisplayRenderer::delete_gl_objects()
 void CpcDisplayRenderer::abandon_gl_objects()
 {
     if (vbo) vbo->abandon();
-    if (post_fx_shader) post_fx_shader->abandon();
+    if (gt_post.shader) gt_post.shader->abandon();
+    if (ctm_post.shader) ctm_post.shader->abandon();
     if (phosphor_shader) phosphor_shader->abandon();
     for (Texture *source : source_textures) {
         if (source) source->abandon();
@@ -369,27 +396,34 @@ bool CpcDisplayRenderer::render(const CpcFrameExchange::AcquiredFrame& acquired)
     glActiveTexture(GL_TEXTURE0);
     const bool use_phosphor = bind_display_texture(acquired, default_framebuffer);
     glClear(GL_COLOR_BUFFER_BIT);
-    post_fx_shader->activate();
-    post_fx_shader->set_value(post_fx_phosphor_location, use_phosphor);
-    post_fx_shader->set_value(post_fx_time_location, frame.timer);
-    post_fx_shader->set_value(post_fx_monitor_type_location,
-                              static_cast<int>(frame.monitor_type));
-    post_fx_shader->set_value(post_fx_scanline_intensity_location,
-                              1.0f - frame.scanline_intensity);
-    post_fx_shader->set_value(post_fx_rgb_shift_location, frame.rgb_shift);
-    post_fx_shader->set_value(post_fx_snow_location, frame.monitor_snow);
-    post_fx_shader->set_value(post_fx_long_wave_distortion_location,
-                              frame.long_wave_distortion);
-    post_fx_shader->set_value(post_fx_short_wave_distortion_location,
-                              frame.short_wave_distortion);
-    post_fx_shader->set_value(post_fx_contrast_location, frame.contrast);
-    post_fx_shader->set_value(post_fx_brightness_location, frame.brightness);
-    post_fx_shader->set_value(post_fx_cornersize_location, frame.cornersize);
-    post_fx_shader->set_value(post_fx_cornersmooth_location, frame.cornersmooth);
-    post_fx_shader->set_value(post_fx_curvature_location, frame.curvature);
-    post_fx_shader->set_value(post_fx_show_beam_location, frame.show_beam);
-    post_fx_shader->set_value(post_fx_beam_position_location,
-                              frame.beam_x, frame.beam_y);
+    const bool ctm_selected = frame.monitor_type == MonitorType::CtmColour;
+    const PostFxProgram& program = ctm_selected ? ctm_post : gt_post;
+    Shader& shader = *program.shader;
+    shader.activate();
+    shader.set_value(program.time, frame.timer);
+    shader.set_value(program.scanline_intensity, 1.0f - frame.scanline_intensity);
+    shader.set_value(program.rgb_shift, frame.rgb_shift);
+    shader.set_value(program.snow, frame.monitor_snow);
+    shader.set_value(program.long_wave_distortion, frame.long_wave_distortion);
+    shader.set_value(program.short_wave_distortion, frame.short_wave_distortion);
+    shader.set_value(program.contrast, frame.contrast);
+    shader.set_value(program.brightness, frame.brightness);
+    shader.set_value(program.cornersize, frame.cornersize);
+    shader.set_value(program.cornersmooth, frame.cornersmooth);
+    shader.set_value(program.curvature, frame.curvature);
+    shader.set_value(program.show_beam, frame.show_beam);
+    shader.set_value(program.beam_position, frame.beam_x, frame.beam_y);
+    if (ctm_selected) {
+        const auto& ctm = frame.ctm_mask;
+        shader.set_value(program.face, ctm.face_width_mm, ctm.face_height_mm);
+        shader.set_value(program.lattice, ctm.pitch_x_mm, ctm.pitch_y_mm, ctm.element_width, ctm.element_height);
+        shader.set_value(program.controls, ctm.stagger, ctm.strength, ctm.white_level, ctm.beam_height);
+    } else {
+        shader.set_value(program.use_phosphor, use_phosphor);
+        const auto& colour = GtPhosphorColours[static_cast<size_t>(frame.monitor_type)];
+        shader.set_value(program.phosphor_colour, colour[0], colour[1], colour[2]);
+        shader.set_value(program.gt_beam_fwhm, frame.gt_beam_fwhm);
+    }
     vbo->render();
     return true;
 }
@@ -428,7 +462,11 @@ bool CpcDisplayRenderer::bind_display_texture(
         glViewport(0, 0, CRTC::VideoWidth, CRTC::VideoHeight);
         glDisable(GL_BLEND);
         phosphor_shader->activate();
-        phosphor_shader->set_value(phosphor_monitor_type_location, static_cast<int>(current.monitor_type));
+        const bool monochrome = current.monitor_type != MonitorType::CtmColour;
+        phosphor_shader->set_value(phosphor_monochrome_location, monochrome);
+        if (monochrome) {
+            phosphor_shader->set_value(phosphor_brightness_location, current.brightness);
+        }
         phosphor_shader->set_value(phosphor_rgb_shift_location, current.rgb_shift);
         vbo->render();
 

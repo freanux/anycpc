@@ -421,12 +421,11 @@ void ApplicationSettings::set_joystick_configurations(
 
 MonitorType ApplicationSettings::monitor_type() const
 {
-    const QString value = settings.value(QStringLiteral("emulation/monitor"),
-                                         QStringLiteral("colour")).toString();
+    const QString value = settings.value(QStringLiteral("emulation/monitor")).toString();
     if (value == QStringLiteral("green")) return MonitorType::Green;
     if (value == QStringLiteral("grayscale")) return MonitorType::Grayscale;
     if (value == QStringLiteral("amber")) return MonitorType::Amber;
-    return MonitorType::Colour;
+    return MonitorType::CtmColour;
 }
 
 void ApplicationSettings::set_monitor_type(MonitorType type)
@@ -436,7 +435,7 @@ void ApplicationSettings::set_monitor_type(MonitorType type)
         case MonitorType::Green: value = QStringLiteral("green"); break;
         case MonitorType::Grayscale: value = QStringLiteral("grayscale"); break;
         case MonitorType::Amber: value = QStringLiteral("amber"); break;
-        case MonitorType::Colour: value = QStringLiteral("colour"); break;
+        case MonitorType::CtmColour: value = QStringLiteral("ctm_colour"); break;
     }
     settings.setValue(QStringLiteral("emulation/monitor"), value);
     settings.sync();
@@ -539,12 +538,19 @@ MonitorSettings ApplicationSettings::monitor_settings() const
     result.phosphor_persistence = settings.value(
         QStringLiteral("monitor/phosphor_persistence"),
         result.phosphor_persistence).toBool();
-    // In the previous settings, zero intensity bypassed the effect.
-    bool valid_intensity = false;
-    const float legacy_intensity = settings.value(
-        QStringLiteral("monitor/phosphor_intensity")).toFloat(&valid_intensity);
-    if (valid_intensity && std::isfinite(legacy_intensity) && legacy_intensity <= 0.0f) {
-        result.phosphor_persistence = false;
+    bool valid_beam_fwhm = false;
+    const float beam_fwhm = settings.value(QStringLiteral("monitor/gt_beam_fwhm")).toFloat(&valid_beam_fwhm);
+    if (valid_beam_fwhm && std::isfinite(beam_fwhm)) {
+        result.gt_beam_fwhm = std::clamp(beam_fwhm, GtBeamFwhmMin, GtBeamFwhmMax);
+    }
+    for (const auto& parameter : CtmMaskParameters) {
+        auto& value = result.ctm_mask.*parameter.value;
+        bool valid = false;
+        const double saved = settings.value(QStringLiteral("monitor/ctm_mask/") +
+                                            QString::fromLatin1(parameter.key), value).toDouble(&valid);
+        if (valid && std::isfinite(saved)) {
+            value = static_cast<float>(std::clamp(saved, parameter.minimum, parameter.maximum));
+        }
     }
     return result;
 }
@@ -576,7 +582,11 @@ void ApplicationSettings::set_monitor_settings(
                       monitor_settings.corner_smoothness);
     settings.setValue(QStringLiteral("monitor/phosphor_persistence"),
                       monitor_settings.phosphor_persistence);
-    settings.remove(QStringLiteral("monitor/phosphor_intensity"));
+    settings.setValue(QStringLiteral("monitor/gt_beam_fwhm"), monitor_settings.gt_beam_fwhm);
+    for (const auto& parameter : CtmMaskParameters) {
+        settings.setValue(QStringLiteral("monitor/ctm_mask/") + QString::fromLatin1(parameter.key),
+                          monitor_settings.ctm_mask.*parameter.value);
+    }
     settings.sync();
 }
 

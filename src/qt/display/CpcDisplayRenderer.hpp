@@ -47,7 +47,6 @@ private:
     QOpenGLContext *context = nullptr;
     std::array<Texture *, 2> source_textures{};
     std::array<std::uint64_t, 2> source_sequences{};
-    Shader *post_fx_shader = nullptr;
     Shader *phosphor_shader = nullptr;
     VBO *vbo = nullptr;
     int window_width = 0;
@@ -57,23 +56,33 @@ private:
     GLuint phosphor_framebuffer = 0;
     std::uint64_t phosphor_sequence = 0;
 
-    Shader::ID post_fx_phosphor_location = -1;
-    Shader::ID phosphor_monitor_type_location = -1;
+    struct PostFxProgram {
+        Shader *shader = nullptr;
+        Shader::ID use_phosphor = -1;
+        Shader::ID time = -1;
+        Shader::ID phosphor_colour = -1;
+        Shader::ID gt_beam_fwhm = -1;
+        Shader::ID scanline_intensity = -1;
+        Shader::ID rgb_shift = -1;
+        Shader::ID snow = -1;
+        Shader::ID long_wave_distortion = -1;
+        Shader::ID short_wave_distortion = -1;
+        Shader::ID contrast = -1;
+        Shader::ID brightness = -1;
+        Shader::ID cornersize = -1;
+        Shader::ID cornersmooth = -1;
+        Shader::ID curvature = -1;
+        Shader::ID show_beam = -1;
+        Shader::ID beam_position = -1;
+        Shader::ID face = -1;
+        Shader::ID lattice = -1;
+        Shader::ID controls = -1;
+    };
+    PostFxProgram gt_post;
+    PostFxProgram ctm_post;
+    Shader::ID phosphor_monochrome_location = -1;
+    Shader::ID phosphor_brightness_location = -1;
     Shader::ID phosphor_rgb_shift_location = -1;
-    Shader::ID post_fx_time_location = -1;
-    Shader::ID post_fx_monitor_type_location = -1;
-    Shader::ID post_fx_scanline_intensity_location = -1;
-    Shader::ID post_fx_rgb_shift_location = -1;
-    Shader::ID post_fx_snow_location = -1;
-    Shader::ID post_fx_long_wave_distortion_location = -1;
-    Shader::ID post_fx_short_wave_distortion_location = -1;
-    Shader::ID post_fx_contrast_location = -1;
-    Shader::ID post_fx_brightness_location = -1;
-    Shader::ID post_fx_cornersize_location = -1;
-    Shader::ID post_fx_cornersmooth_location = -1;
-    Shader::ID post_fx_curvature_location = -1;
-    Shader::ID post_fx_show_beam_location = -1;
-    Shader::ID post_fx_beam_position_location = -1;
 
     void create_gl_objects();
     void create_phosphor_buffer();

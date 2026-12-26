@@ -74,7 +74,7 @@ struct MenuActions {
     std::array<QAction *, StandardCpcModels.size()> machine_models{};
     std::array<QAction *, 8> computer_brands{};
     std::array<QAction *, 3> memory_sizes{};
-    QAction *mon_colour = nullptr;
+    QAction *mon_ctm_colour = nullptr;
     QAction *mon_green = nullptr;
     QAction *mon_grayscale = nullptr;
     QAction *mon_amber = nullptr;

@@ -8,8 +8,10 @@
         <file alias="roms/os6128.rom">assets/roms/os6128.rom</file>
         <file alias="roms/os664.rom">assets/roms/os664.rom</file>
         <file alias="shaders/phosphor.frag">assets/shaders/phosphor.frag</file>
-        <file alias="shaders/post_fx.frag">assets/shaders/post_fx.frag</file>
-        <file alias="shaders/post_fx.vert">assets/shaders/post_fx.vert</file>
+        <file alias="shaders/ctm.frag">assets/shaders/ctm.frag</file>
+        <file alias="shaders/gt.frag">assets/shaders/gt.frag</file>
+        <file alias="shaders/crt.glsl">assets/shaders/crt.glsl</file>
+        <file alias="shaders/crt.vert">assets/shaders/crt.vert</file>
         <file alias="sounds/drive_motor.raw">assets/sounds/drive_motor.raw</file>
         <file alias="sounds/next_track.raw">assets/sounds/next_track.raw</file>
         <file alias="sounds/previous_track.raw">assets/sounds/previous_track.raw</file>

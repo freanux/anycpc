@@ -162,6 +162,8 @@ private:
     float curvature;
     int vertical_hold;
     MonitorType monitor_type;
+    float gt_beam_fwhm = MonitorSettings{}.gt_beam_fwhm;
+    CtmMaskSettings ctm_mask;
     bool phosphor_persistence = MonitorSettings{}.phosphor_persistence;
     std::uint64_t phosphor_generation = 0;
     MachineConfiguration machine_configuration;

@@ -111,11 +111,11 @@ AnyCPC::AnyCPC(Resources& res, CpcInputQueue& input_queue,
     alc_device(0), alc_context(0),
     alc_sound_source(0), alc_wave_buffer_sz(0),
     timer(0.0f),
-    scanline_intensity(0.5f), rgb_shift(0.75f),
+    scanline_intensity(MonitorSettings{}.scanline_intensity), rgb_shift(0.75f),
     monitor_snow(0.075f), long_wave_distortion(0.125f),
     short_wave_distortion(0.45f), contrast(1.0f), brightness(0.0f),
     cornersize(0.1f), cornersmooth(360.0f), curvature(0.5f), vertical_hold(0),
-    monitor_type(MonitorType::Colour),
+    monitor_type(MonitorType::CtmColour),
     emulation_speed_settings(), num_wave_buffers(4),
     alc_sound_buffers(0), debugger_disassembly_address(0),
     debugger_disassembly_line_count(DebuggerDisassemblyLineCount), debugger_stack_address(0),
@@ -144,6 +144,10 @@ MonitorType AnyCPC::get_monitor_type() const {
 }
 
 void AnyCPC::set_monitor_settings(const MonitorSettings& settings) {
+    if (std::isfinite(settings.gt_beam_fwhm)) {
+        gt_beam_fwhm = std::clamp(settings.gt_beam_fwhm, GtBeamFwhmMin, GtBeamFwhmMax);
+    }
+    ctm_mask = settings.ctm_mask;
     set_brightness(settings.brightness);
     set_contrast(settings.contrast);
     const int new_vertical_hold = std::clamp(settings.vertical_hold, -45, 85);
@@ -498,6 +502,8 @@ void AnyCPC::publish_display(RenderMode render_mode, bool completed_frame) {
     CpcPresentationFrame frame;
     frame.timer = timer;
     frame.monitor_type = monitor_type;
+    frame.gt_beam_fwhm = gt_beam_fwhm;
+    frame.ctm_mask = ctm_mask;
     // A debugger frame can be coalesced before the GUI sees it.
     if (render_mode == RenderModeDebugger) ++phosphor_generation;
     frame.phosphor_generation = phosphor_generation;
@@ -853,6 +859,8 @@ EmulationUiState AnyCPC::create_ui_state() {
         case CPC::MemoryType::Mem576k: state.memory_size = MemorySize::K576; break;
     }
     state.monitor_type = monitor_type;
+    state.monitor_settings.gt_beam_fwhm = gt_beam_fwhm;
+    state.monitor_settings.ctm_mask = ctm_mask;
     state.monitor_settings.brightness = brightness;
     state.monitor_settings.contrast = contrast;
     state.monitor_settings.vertical_hold = vertical_hold;

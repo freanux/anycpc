@@ -308,7 +308,7 @@ bool MainWindow::trigger_function_shortcut(QKeyEvent *event)
         actions.debug_step_out, actions.debug_toggle_breakpoint,
         actions.debug_clear_breakpoints, actions.emulation_speed,
         actions.insane_mode,
-        actions.reset, actions.roms, actions.mon_colour, actions.mon_green,
+        actions.reset, actions.roms, actions.mon_ctm_colour, actions.mon_green,
         actions.mon_grayscale, actions.mon_amber,
         actions.autotype_start, actions.save_screenshot,
         actions.save_raw_screenshot, actions.toggle_fullscreen,
@@ -671,26 +671,25 @@ void MainWindow::create_menus() {
     auto *monitor_menu = emulation_menu->addMenu(tr("Mo&nitor"));
     auto *monitor_group = new QActionGroup(this);
     monitor_group->setExclusive(true);
-    actions.mon_colour = monitor_menu->addAction(tr("&Colour monitor (CTM644)"));
-    actions.mon_colour->setShortcut(QKeySequence(Qt::ALT | Qt::Key_F9));;
+    actions.mon_ctm_colour = monitor_menu->addAction(tr("&Colour monitor (CTM644)"));
+    actions.mon_ctm_colour->setShortcut(QKeySequence(Qt::ALT | Qt::Key_F9));
     actions.mon_green = monitor_menu->addAction(tr("&Green monitor (GT65)"));
-    actions.mon_green->setShortcut(QKeySequence(Qt::ALT | Qt::Key_F10));;
-    actions.mon_grayscale = monitor_menu->addAction(tr("G&rayscale monitor"));
-    actions.mon_grayscale->setShortcut(QKeySequence(Qt::ALT | Qt::Key_F11));
+    actions.mon_green->setShortcut(QKeySequence(Qt::ALT | Qt::Key_F10));
+    monitor_menu->addSeparator();
+    actions.mon_grayscale = monitor_menu->addAction(tr("G&reyscale monitor"));
     actions.mon_amber = monitor_menu->addAction(tr("&Amber monitor"));
 
-    actions.mon_colour->setCheckable(true);
+    actions.mon_ctm_colour->setCheckable(true);
     actions.mon_green->setCheckable(true);
     actions.mon_grayscale->setCheckable(true);
     actions.mon_amber->setCheckable(true);
 
-    monitor_group->addAction(actions.mon_colour);
+    monitor_group->addAction(actions.mon_ctm_colour);
     monitor_group->addAction(actions.mon_green);
     monitor_group->addAction(actions.mon_grayscale);
     monitor_group->addAction(actions.mon_amber);
 
-    monitor_menu->addSeparator();
-    actions.monitor_settings = monitor_menu->addAction(tr("&Settings..."));
+    actions.monitor_settings = emulation_menu->addAction(tr("Monitor &settings..."));
     connect(actions.monitor_settings, &QAction::triggered,
             this, &MainWindow::open_monitor_settings);
 
@@ -705,8 +704,8 @@ void MainWindow::create_menus() {
             [select_monitor] { select_monitor(MonitorType::Grayscale); });
     connect(actions.mon_amber, &QAction::triggered, this,
             [select_monitor] { select_monitor(MonitorType::Amber); });
-    connect(actions.mon_colour, &QAction::triggered, this,
-            [select_monitor] { select_monitor(MonitorType::Colour); });
+    connect(actions.mon_ctm_colour, &QAction::triggered, this,
+            [select_monitor] { select_monitor(MonitorType::CtmColour); });
 
     emulation_menu->addSeparator();
 
@@ -1042,7 +1041,7 @@ void MainWindow::apply_emulation_ui_state(const EmulationUiState& state) {
         action->setEnabled(disk_inserted[drive] && !archive_disk_inserted[drive]);
         action->setChecked(state.disk_write_protected[drive]);
     }
-    actions.mon_colour->setChecked(state.monitor_type == MonitorType::Colour);
+    actions.mon_ctm_colour->setChecked(state.monitor_type == MonitorType::CtmColour);
     actions.mon_green->setChecked(state.monitor_type == MonitorType::Green);
     actions.mon_grayscale->setChecked(state.monitor_type == MonitorType::Grayscale);
     actions.mon_amber->setChecked(state.monitor_type == MonitorType::Amber);
