@@ -3,23 +3,23 @@ pkgver=1.0.4
 pkgrel=1
 pkgdesc='Amstrad CPC emulator'
 arch=('x86_64')
-url='https://www.frogkick.ch/git/anycpc.git'
-# TODO: Set license once the upstream license is documented.
-depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'openal>=1.21.0'
-         'qt6-base' 'qt6-svg' 'sdl2-compat' 'zlib')
+url='https://github.com/freanux/anycpc'
+license=('GPL-3.0-or-later')
+depends=('glibc' 'hicolor-icon-theme' 'libgcc' 'libglvnd' 'libstdc++'
+         'openal>=1.21.0' 'qt6-base' 'qt6-svg' 'sdl2-compat' 'zlib')
 
-# Set the URL and SHA-256 of the release tarball.
-source=("${pkgname}-${pkgver}.tar.gz::REPLACE_WITH_SOURCE_URL")
-sha256sums=('REPLACE_WITH_SHA256')
-# Match the top-level directory of the extracted tarball.
-_sourcedir="${pkgname}-${pkgver}"
+# Upstream 1.0.4 has no release tag.
+_commit=da1b208a3e889bcd98ffbb1c1ec92e2221080bc8
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/${_commit}.tar.gz")
+sha256sums=('e3018fd372d247915fca1b501db8d4146df94b7c2f757f809d52abe16cd5b847')
 
 build() {
     mkdir -p "$srcdir/build"
     cd "$srcdir/build"
+    # Use qmake's compiler before silent mode wraps it in a status message.
     # The second rcc pass needs a native object with the resource data.
-    qmake6 "$srcdir/$_sourcedir/AnyCPC.pro" CONFIG+=release PREFIX=/usr \
-        'RCC_CXX=$(CXX) $(CXXFLAGS) -fno-lto'
+    qmake6 "$srcdir/$pkgname-$_commit/AnyCPC.pro" CONFIG+=release CONFIG+=silent PREFIX=/usr \
+        'RCC_CXX=$$QMAKE_CXX $(CXXFLAGS) -fno-lto'
     make
 }
 
