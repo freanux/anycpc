@@ -14,6 +14,7 @@ struct CpcPresentationFrame {
     std::vector<rgb_t> pixels;
     float timer = 0.0f;
     MonitorType monitor_type = MonitorType::CtmColour;
+    HorizontalAperture aperture = CtmReferenceAperture;
     float gt_beam_fwhm = MonitorSettings{}.gt_beam_fwhm;
     CtmMaskSettings ctm_mask;
     bool phosphor_persistence = MonitorSettings{}.phosphor_persistence;

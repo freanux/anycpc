@@ -36,6 +36,8 @@ public:
     void set_printer_directory(const QString& directory);
     bool printer_online() const;
     void set_printer_online(bool enabled);
+    bool digiblaster_enabled() const;
+    void set_digiblaster_enabled(bool enabled);
 
     ModelType model_type() const;
     void set_model_type(ModelType model);

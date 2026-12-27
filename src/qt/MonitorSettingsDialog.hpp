@@ -46,6 +46,11 @@ private:
     Control corner_smoothness;
     Control gt_beam_fwhm;
     QCheckBox *phosphor_persistence;
+    QCheckBox *full_width;
+    Control gt_aperture_width;
+    Control gt_aperture_center;
+    Control ctm_aperture_width;
+    Control ctm_aperture_center;
     std::array<Control, CtmMaskParameters.size()> ctm_controls{};
 
     Control add_control(QFormLayout *layout, const QString& title,

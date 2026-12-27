@@ -178,6 +178,17 @@ void ApplicationSettings::set_printer_online(bool enabled)
     settings.sync();
 }
 
+bool ApplicationSettings::digiblaster_enabled() const
+{
+    return settings.value(QStringLiteral("printer/digiblaster"), true).toBool();
+}
+
+void ApplicationSettings::set_digiblaster_enabled(bool enabled)
+{
+    settings.setValue(QStringLiteral("printer/digiblaster"), enabled);
+    settings.sync();
+}
+
 ModelType ApplicationSettings::model_type() const
 {
     const QString key = QStringLiteral("emulation/model");
@@ -538,6 +549,19 @@ MonitorSettings ApplicationSettings::monitor_settings() const
     result.phosphor_persistence = settings.value(
         QStringLiteral("monitor/phosphor_persistence"),
         result.phosphor_persistence).toBool();
+    const auto read_aperture = [this](const QString& prefix, HorizontalAperture& aperture) {
+        bool valid_width = false;
+        bool valid_center = false;
+        const int width = settings.value(prefix + QStringLiteral("/width"), aperture.width).toInt(&valid_width);
+        const float center = settings.value(prefix + QStringLiteral("/center"), aperture.center).toFloat(&valid_center);
+        if (valid_width) aperture.width = std::clamp(width, 1, CRTC::VideoWidth);
+        if (valid_center && std::isfinite(center)) {
+            aperture.center = std::clamp(center, 0.0f, static_cast<float>(CRTC::VideoWidth));
+        }
+    };
+    read_aperture(QStringLiteral("monitor/aperture/gt"), result.aperture.gt);
+    read_aperture(QStringLiteral("monitor/aperture/ctm"), result.aperture.ctm);
+    result.aperture.full_width = settings.value(QStringLiteral("monitor/aperture/full_width"), false).toBool();
     bool valid_beam_fwhm = false;
     const float beam_fwhm = settings.value(QStringLiteral("monitor/gt_beam_fwhm")).toFloat(&valid_beam_fwhm);
     if (valid_beam_fwhm && std::isfinite(beam_fwhm)) {
@@ -583,6 +607,13 @@ void ApplicationSettings::set_monitor_settings(
     settings.setValue(QStringLiteral("monitor/phosphor_persistence"),
                       monitor_settings.phosphor_persistence);
     settings.setValue(QStringLiteral("monitor/gt_beam_fwhm"), monitor_settings.gt_beam_fwhm);
+    const auto write_aperture = [this](const QString& prefix, const HorizontalAperture& aperture) {
+        settings.setValue(prefix + QStringLiteral("/width"), aperture.width);
+        settings.setValue(prefix + QStringLiteral("/center"), aperture.center);
+    };
+    write_aperture(QStringLiteral("monitor/aperture/gt"), monitor_settings.aperture.gt);
+    write_aperture(QStringLiteral("monitor/aperture/ctm"), monitor_settings.aperture.ctm);
+    settings.setValue(QStringLiteral("monitor/aperture/full_width"), monitor_settings.aperture.full_width);
     for (const auto& parameter : CtmMaskParameters) {
         settings.setValue(QStringLiteral("monitor/ctm_mask/") + QString::fromLatin1(parameter.key),
                           monitor_settings.ctm_mask.*parameter.value);

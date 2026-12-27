@@ -148,6 +148,7 @@ void AnyCPC::set_monitor_settings(const MonitorSettings& settings) {
         gt_beam_fwhm = std::clamp(settings.gt_beam_fwhm, GtBeamFwhmMin, GtBeamFwhmMax);
     }
     ctm_mask = settings.ctm_mask;
+    monitor_aperture = settings.aperture;
     set_brightness(settings.brightness);
     set_contrast(settings.contrast);
     const int new_vertical_hold = std::clamp(settings.vertical_hold, -45, 85);
@@ -504,6 +505,7 @@ void AnyCPC::publish_display(RenderMode render_mode, bool completed_frame) {
     frame.monitor_type = monitor_type;
     frame.gt_beam_fwhm = gt_beam_fwhm;
     frame.ctm_mask = ctm_mask;
+    frame.aperture = monitor_aperture.effective(monitor_type, CRTC::VideoWidth);
     // A debugger frame can be coalesced before the GUI sees it.
     if (render_mode == RenderModeDebugger) ++phosphor_generation;
     frame.phosphor_generation = phosphor_generation;
@@ -861,6 +863,7 @@ EmulationUiState AnyCPC::create_ui_state() {
     state.monitor_type = monitor_type;
     state.monitor_settings.gt_beam_fwhm = gt_beam_fwhm;
     state.monitor_settings.ctm_mask = ctm_mask;
+    state.monitor_settings.aperture = monitor_aperture;
     state.monitor_settings.brightness = brightness;
     state.monitor_settings.contrast = contrast;
     state.monitor_settings.vertical_hold = vertical_hold;
@@ -1723,6 +1726,10 @@ void AnyCPC::process_command(const EmulationMessage& msg) {
             publish_ui_state();
             break;
         }
+
+        case EmulationCommand::SetDigiBlaster:
+            set_digiblaster(static_cast<const CommandParameterDigiBlaster&>(*msg.parameter).enabled);
+            break;
 
         case EmulationCommand::LoadBinary: {
             const auto& parameter = static_cast<const CommandParameterLoadBinary&>(

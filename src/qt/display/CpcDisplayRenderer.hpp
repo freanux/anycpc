@@ -72,6 +72,7 @@ private:
         Shader::ID cornersize = -1;
         Shader::ID cornersmooth = -1;
         Shader::ID curvature = -1;
+        Shader::ID horizontal_aperture = -1;
         Shader::ID show_beam = -1;
         Shader::ID beam_position = -1;
         Shader::ID face = -1;

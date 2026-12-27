@@ -1,7 +1,9 @@
 #ifndef EMULATIONTYPES_HPP
 #define EMULATIONTYPES_HPP
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 
 enum class MonitorType {
     Green,
@@ -76,6 +78,30 @@ inline constexpr std::array CtmMaskParameters{
 inline constexpr float GtBeamFwhmMin = 0.35f;
 inline constexpr float GtBeamFwhmMax = 0.85f;
 
+struct HorizontalAperture {
+    int width;
+    float center;
+};
+
+inline constexpr HorizontalAperture GtReferenceAperture{728, 384.0f};
+inline constexpr HorizontalAperture CtmReferenceAperture{746, 379.0f};
+
+struct MonitorApertureSettings {
+    HorizontalAperture gt = GtReferenceAperture;
+    HorizontalAperture ctm = CtmReferenceAperture;
+    bool full_width = false;
+
+    HorizontalAperture effective(MonitorType type, int source_width) const {
+        const float source_center = source_width * 0.5f;
+        if (full_width) return {source_width, source_center};
+        const auto& aperture = type == MonitorType::CtmColour ? ctm : gt;
+        const int width = std::clamp(aperture.width, 1, source_width);
+        const float half_width = width * 0.5f;
+        const float center = std::isfinite(aperture.center) ? aperture.center : source_center;
+        return {width, std::clamp(center, half_width, source_width - half_width)};
+    }
+};
+
 struct MonitorSettings {
     float brightness = 0.0f;
     float contrast = 1.0f;
@@ -91,6 +117,7 @@ struct MonitorSettings {
     bool phosphor_persistence = true;
     float gt_beam_fwhm = 0.50f;
     CtmMaskSettings ctm_mask;
+    MonitorApertureSettings aperture;
 };
 
 #endif // EMULATIONTYPES_HPP

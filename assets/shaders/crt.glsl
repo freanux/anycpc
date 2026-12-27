@@ -10,6 +10,7 @@ uniform float brightness;
 uniform float cornersize;
 uniform float cornersmooth;
 uniform float curvature;
+uniform vec2 horizontal_aperture; // Normalized raw left edge and width.
 uniform bool show_beam;
 uniform vec2 beam_position;
 
@@ -39,7 +40,7 @@ float snoise(vec2 v) {
 		-0.577350269189626,
 		0.024390243902439
 	);
-	
+
 	vec2 i  = floor(v + dot(v, C.yy) );
 	vec2 x0 = v - i + dot(i, C.xx);
 
@@ -83,7 +84,7 @@ float rand(vec2 co) {
 
 vec2 curve(vec2 uv) {
     uv = (uv - 0.5) * 2.0;
-	uv *= 1.1;	
+	uv *= 1.1;
 	uv.x *= 1.0 + pow((abs(uv.y) / 5.0), 2.0);
 	uv.y *= 1.0 + pow((abs(uv.x) / 4.0), 2.0);
 	uv = (uv / 2.0) + 0.5;
@@ -139,13 +140,19 @@ vec3 to_display(vec3 value) {
                greaterThan(value, vec3(0.0031308)));
 }
 
-vec2 crt_signal_uv(vec2 uv) {
+vec2 crt_signal_uv(vec2 uv, vec2 face_uv) {
     float yt = uv.y - time;
     float offset = snoise(vec2(yt * 3.0, 0.0)) * 0.2;
     offset = offset * offset * offset * long_wave_distortion * long_wave_distortion;
     offset += snoise(vec2(yt * 50.0, 0.0)) * short_wave_distortion * 0.001;
-    vec2 xy = vec2(fract(uv.x + offset), uv.y);
-    return mix(xy, curve(xy), curvature);
+    // Keep distortion in full-raster units and wrap at the raw texture edge.
+    float raw_x = horizontal_aperture.x + uv.x * horizontal_aperture.y;
+    float crop = 1.0 - horizontal_aperture.y;
+    vec2 xy = vec2(fract(raw_x + offset) - horizontal_aperture.x + crop * uv.x, uv.y);
+    xy = mix(xy, curve(xy), curvature);
+    // Only the face position is scaled. The difference from the face is signal distortion.
+    xy.x += horizontal_aperture.x - crop * face_uv.x;
+    return xy;
 }
 
 vec2 crt_rgb_shift() {

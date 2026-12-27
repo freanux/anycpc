@@ -55,7 +55,7 @@ void main() {
     vec2 face_uv = mix(tex_coord, curve(tex_coord), curvature);
     float line = face_uv.y * texture_size.y;
     vec2 gradient = vec2(dFdx(line), dFdy(line));
-    vec2 xy = crt_signal_uv(tex_coord);
+    vec2 xy = crt_signal_uv(tex_coord, face_uv);
     vec2 signal_dx = dFdx(xy) * texture_size;
     vec2 signal_dy = dFdy(xy) * texture_size;
     bool interpolate = max(dot(signal_dx, signal_dx), dot(signal_dy, signal_dy)) <= 1.0;

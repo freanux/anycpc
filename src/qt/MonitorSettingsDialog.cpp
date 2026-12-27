@@ -1,5 +1,7 @@
 #include "MonitorSettingsDialog.hpp"
 
+#include "CRTC.hpp"
+
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
@@ -105,6 +107,17 @@ MonitorSettingsDialog::MonitorSettingsDialog(
                                       parameter.maximum, parameter.step, decimals);
     }
     tabs->addTab(ctm, tr("CTM phosphors"));
+
+    auto *aperture = new QWidget(tabs);
+    auto *aperture_layout = new QFormLayout(aperture);
+    gt_aperture_width = add_control(aperture_layout, tr("GT65 reference width"), 1, CRTC::VideoWidth, 1, 0, tr(" dots"));
+    gt_aperture_center = add_control(aperture_layout, tr("GT65 reference center X"), 0, CRTC::VideoWidth, 0.5, 1, tr(" dots"));
+    ctm_aperture_width = add_control(aperture_layout, tr("CTM640 reference width"), 1, CRTC::VideoWidth, 1, 0, tr(" dots"));
+    ctm_aperture_center = add_control(aperture_layout, tr("CTM640 reference center X"), 0, CRTC::VideoWidth, 0.5, 1, tr(" dots"));
+    full_width = new QCheckBox(tr("Full-width reference (768 dots)"), aperture);
+    connect(full_width, &QCheckBox::toggled, this, [this] { update_settings(); });
+    aperture_layout->addRow(full_width);
+    tabs->addTab(aperture, tr("Aperture"));
     dialog_layout->addWidget(tabs);
 
     // Use the active style's spin-box widths, which account for formatted
@@ -200,6 +213,12 @@ void MonitorSettingsDialog::set_controls(
     set_control(border_rounding, new_settings.border_rounding * 100.0);
     set_control(corner_smoothness, new_settings.corner_smoothness);
     set_control(gt_beam_fwhm, new_settings.gt_beam_fwhm);
+    set_control(gt_aperture_width, new_settings.aperture.gt.width);
+    set_control(gt_aperture_center, new_settings.aperture.gt.center);
+    set_control(ctm_aperture_width, new_settings.aperture.ctm.width);
+    set_control(ctm_aperture_center, new_settings.aperture.ctm.center);
+    const QSignalBlocker full_width_blocker(full_width);
+    full_width->setChecked(new_settings.aperture.full_width);
     const QSignalBlocker phosphor_blocker(phosphor_persistence);
     phosphor_persistence->setChecked(new_settings.phosphor_persistence);
     for (size_t i = 0; i < CtmMaskParameters.size(); ++i) {
@@ -232,6 +251,11 @@ void MonitorSettingsDialog::update_settings(bool preview)
     settings.corner_smoothness =
         static_cast<float>(corner_smoothness.value->value());
     settings.phosphor_persistence = phosphor_persistence->isChecked();
+    settings.aperture.gt = {static_cast<int>(gt_aperture_width.value->value()),
+                            static_cast<float>(gt_aperture_center.value->value())};
+    settings.aperture.ctm = {static_cast<int>(ctm_aperture_width.value->value()),
+                             static_cast<float>(ctm_aperture_center.value->value())};
+    settings.aperture.full_width = full_width->isChecked();
     settings.gt_beam_fwhm = static_cast<float>(gt_beam_fwhm.value->value());
     for (size_t i = 0; i < CtmMaskParameters.size(); ++i) {
         settings.ctm_mask.*CtmMaskParameters[i].value = static_cast<float>(ctm_controls[i].value->value());

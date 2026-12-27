@@ -69,6 +69,7 @@ enum class EmulationCommand {
     FlushPrinterFile,
     ClosePrinterFile,
     SetPrinterOnline,
+    SetDigiBlaster,
     InsertDisk,
     InsertBlankDisk,
     EjectDisk,
@@ -337,6 +338,11 @@ struct CommandParameterOpenPrinterFile final : CommandParameter {
 struct CommandParameterPrinterOnline final : CommandParameter {
     explicit CommandParameterPrinterOnline(bool online) : online(online) { }
     bool online;
+};
+
+struct CommandParameterDigiBlaster final : CommandParameter {
+    explicit CommandParameterDigiBlaster(bool enabled) : enabled(enabled) { }
+    bool enabled;
 };
 
 enum class BlankDiskGeometry {

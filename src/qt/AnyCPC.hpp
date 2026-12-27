@@ -162,6 +162,7 @@ private:
     float curvature;
     int vertical_hold;
     MonitorType monitor_type;
+    MonitorApertureSettings monitor_aperture;
     float gt_beam_fwhm = MonitorSettings{}.gt_beam_fwhm;
     CtmMaskSettings ctm_mask;
     bool phosphor_persistence = MonitorSettings{}.phosphor_persistence;

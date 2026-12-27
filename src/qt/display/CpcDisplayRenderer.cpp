@@ -271,6 +271,7 @@ void CpcDisplayRenderer::create_gl_objects()
         program.cornersize = shader.get_location("cornersize");
         program.cornersmooth = shader.get_location("cornersmooth");
         program.curvature = shader.get_location("curvature");
+        program.horizontal_aperture = shader.get_location("horizontal_aperture");
         program.show_beam = shader.get_location("show_beam");
         program.beam_position = shader.get_location("beam_position");
         if (ctm) {
@@ -411,6 +412,9 @@ bool CpcDisplayRenderer::render(const CpcFrameExchange::AcquiredFrame& acquired)
     shader.set_value(program.cornersize, frame.cornersize);
     shader.set_value(program.cornersmooth, frame.cornersmooth);
     shader.set_value(program.curvature, frame.curvature);
+    const float aperture_width = static_cast<float>(frame.aperture.width);
+    shader.set_value(program.horizontal_aperture,
+        (frame.aperture.center - aperture_width * 0.5f) / CRTC::VideoWidth, aperture_width / CRTC::VideoWidth);
     shader.set_value(program.show_beam, frame.show_beam);
     shader.set_value(program.beam_position, frame.beam_x, frame.beam_y);
     if (ctm_selected) {

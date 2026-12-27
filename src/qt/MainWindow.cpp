@@ -306,7 +306,7 @@ bool MainWindow::trigger_function_shortcut(QKeyEvent *event)
         actions.emulation_go, actions.emulation_break,
         actions.debug_step_into, actions.debug_step_over,
         actions.debug_step_out, actions.debug_toggle_breakpoint,
-        actions.debug_clear_breakpoints, actions.emulation_speed,
+        actions.emulation_speed,
         actions.insane_mode,
         actions.reset, actions.roms, actions.mon_ctm_colour, actions.mon_green,
         actions.mon_grayscale, actions.mon_amber,
@@ -540,8 +540,6 @@ void MainWindow::create_menus() {
             debugger_window, &DebuggerWindow::toggle_breakpoint);
 
     actions.debug_clear_breakpoints = debug_menu->addAction(tr("&Clear all breakpoints"));
-    actions.debug_clear_breakpoints->setShortcut(
-        QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F9));
     connect(actions.debug_clear_breakpoints, &QAction::triggered,
             debugger_window, &DebuggerWindow::clear_all_breakpoints);
 
@@ -671,10 +669,10 @@ void MainWindow::create_menus() {
     auto *monitor_menu = emulation_menu->addMenu(tr("Mo&nitor"));
     auto *monitor_group = new QActionGroup(this);
     monitor_group->setExclusive(true);
-    actions.mon_ctm_colour = monitor_menu->addAction(tr("&Colour monitor (CTM644)"));
-    actions.mon_ctm_colour->setShortcut(QKeySequence(Qt::ALT | Qt::Key_F9));
-    actions.mon_green = monitor_menu->addAction(tr("&Green monitor (GT65)"));
-    actions.mon_green->setShortcut(QKeySequence(Qt::ALT | Qt::Key_F10));
+    actions.mon_ctm_colour = monitor_menu->addAction(tr("&Colour monitor (CTM)"));
+    actions.mon_ctm_colour->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F9));
+    actions.mon_green = monitor_menu->addAction(tr("&Green monitor (GT)"));
+    actions.mon_green->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F10));
     monitor_menu->addSeparator();
     actions.mon_grayscale = monitor_menu->addAction(tr("G&reyscale monitor"));
     actions.mon_amber = monitor_menu->addAction(tr("&Amber monitor"));
@@ -748,6 +746,16 @@ void MainWindow::create_menus() {
                 emulation_command_queue.push<CommandParameterPrinterOnline>(
                     EmulationCommand::SetPrinterOnline, online);
             });
+
+    printer_menu->addSeparator();
+    auto *digiblaster = printer_menu->addAction(tr("&DigiBlaster (Centronics DAC)"));
+    digiblaster->setCheckable(true);
+    digiblaster->setChecked(settings.digiblaster_enabled());
+    connect(digiblaster, &QAction::toggled, this, [this](bool enabled) {
+        settings.set_digiblaster_enabled(enabled);
+        emulation_command_queue.push<CommandParameterDigiBlaster>(
+            EmulationCommand::SetDigiBlaster, enabled);
+    });
 
     auto *fullscreen_menu = emulation_menu->addMenu(tr("F&ullscreen..."));
     actions.toggle_fullscreen = fullscreen_menu->addAction(
@@ -1650,6 +1658,8 @@ void MainWindow::restore_configuration()
     emulation_command_queue.push<CommandParameterJoystickConfigurations>(
         EmulationCommand::SetJoystickConfigurations,
         settings.joystick_configurations());
+    emulation_command_queue.push<CommandParameterDigiBlaster>(
+        EmulationCommand::SetDigiBlaster, settings.digiblaster_enabled());
     const QString printer_filename = settings.printer_output_file();
     if (!printer_filename.isEmpty()) {
         emulation_command_queue.push<CommandParameterOpenPrinterFile>(
