@@ -503,7 +503,11 @@ void CpcDisplayRenderer::save_display_screenshot(const std::string& filename)
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(viewport[0], viewport[1], viewport[2], viewport[3],
                  GL_RGBA, GL_UNSIGNED_BYTE, image.bits());
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
     image = image.flipped(Qt::Vertical);
+#else
+    image = image.mirrored(false, true);
+#endif
     if (!image.save(QString::fromUtf8(filename.c_str()), "PNG")) {
         report_error("Cannot save screenshot",
                      "Cannot write the PNG screenshot file.");

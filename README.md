@@ -126,7 +126,7 @@ Linux is the currently verified platform. AnyCPC has been built in both Debug an
 ### Requirements
 
 - C++17-compatible compiler and GNU Make
-- Qt 6.9 or later (Core, Gui, Widgets and the required runtime plugins, including SVG support)
+- Qt 6.4 or later (Core, Gui, Widgets and the required runtime plugins, including SVG support)
 - qmake6
 - pkg-config
 - SDL2
