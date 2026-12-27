@@ -9,6 +9,7 @@
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QLabel>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSlider>
@@ -45,9 +46,6 @@ MonitorSettingsDialog::MonitorSettingsDialog(
 
     auto *picture_frame = new QGroupBox(tr("Picture"), this);
     auto *picture_layout = new QFormLayout(picture_frame);
-    scanline_intensity = add_control(
-        picture_layout, tr("CRT structure intensity"),
-        0.0, 100.0, 0.1, 1, tr("%"));
     rgb_shift = add_control(
         picture_layout, tr("RGB shift"),
         0.0, 2.0, 0.01, 2, tr(" px"));
@@ -75,7 +73,6 @@ MonitorSettingsDialog::MonitorSettingsDialog(
     corner_smoothness = add_control(
         geometry_layout, tr("Corner smooth"),
         50.0, 360.0, 1.0, 0);
-    gt_beam_fwhm = add_control(geometry_layout, tr("Beam width / line spacing"), GtBeamFwhmMin, GtBeamFwhmMax, 0.01, 2);
     settings_layout->addWidget(geometry_frame, 1, 1);
 
     phosphor_persistence = new QCheckBox(tr("Phosphor Persistence"), this);
@@ -97,7 +94,8 @@ MonitorSettingsDialog::MonitorSettingsDialog(
         tr("Horizontal RGB group pitch (mm)"), tr("Vertical repeat pitch (mm)"),
         tr("Element width / group pitch"), tr("Element height / vertical pitch"),
         tr("Vertical neighbour offset / pitch"), tr("Mask strength"),
-        tr("Linear white level"), tr("Beam height / line spacing")
+        tr("Linear white level"),
+        tr("Gaussian FWHM / line spacing")
     };
     static_assert(labels.size() == CtmMaskParameters.size());
     for (size_t i = 0; i < CtmMaskParameters.size(); ++i) {
@@ -106,7 +104,21 @@ MonitorSettingsDialog::MonitorSettingsDialog(
         ctm_controls[i] = add_control(ctm_layout, labels[i], parameter.minimum,
                                       parameter.maximum, parameter.step, decimals);
     }
+    ctm_raster_bypass = new QCheckBox(tr("Raster bypass"), ctm);
+    ctm_layout->addRow(ctm_raster_bypass);
+    connect(ctm_raster_bypass, &QCheckBox::toggled, this, [this] { update_settings(); });
     tabs->addTab(ctm, tr("CTM phosphors"));
+
+    auto *gt = new QWidget(tabs);
+    auto *gt_layout = new QFormLayout(gt);
+    scanline_intensity = add_control(
+        gt_layout, tr("Raster modulation"), 0.0, 100.0, 0.1, 1, tr("%"));
+    gt_beam_fwhm = add_control(
+        gt_layout, tr("Beam width / line spacing"), GtBeamFwhmMin, GtBeamFwhmMax, 0.01, 2);
+    auto *gt_scope = new QLabel(tr("Applies to Green, Greyscale and Amber monitor profiles."), gt);
+    gt_scope->setWordWrap(true);
+    gt_layout->addRow(gt_scope);
+    tabs->addTab(gt, tr("GT raster"));
 
     auto *aperture = new QWidget(tabs);
     auto *aperture_layout = new QFormLayout(aperture);
@@ -224,6 +236,8 @@ void MonitorSettingsDialog::set_controls(
     for (size_t i = 0; i < CtmMaskParameters.size(); ++i) {
         set_control(ctm_controls[i], new_settings.ctm_mask.*CtmMaskParameters[i].value);
     }
+    const QSignalBlocker raster_blocker(ctm_raster_bypass);
+    ctm_raster_bypass->setChecked(new_settings.ctm_mask.raster_bypass);
     update_settings(preview);
 }
 
@@ -257,6 +271,7 @@ void MonitorSettingsDialog::update_settings(bool preview)
                              static_cast<float>(ctm_aperture_center.value->value())};
     settings.aperture.full_width = full_width->isChecked();
     settings.gt_beam_fwhm = static_cast<float>(gt_beam_fwhm.value->value());
+    settings.ctm_mask.raster_bypass = ctm_raster_bypass->isChecked();
     for (size_t i = 0; i < CtmMaskParameters.size(); ++i) {
         settings.ctm_mask.*CtmMaskParameters[i].value = static_cast<float>(ctm_controls[i].value->value());
     }

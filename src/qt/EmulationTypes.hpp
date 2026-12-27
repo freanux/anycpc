@@ -51,7 +51,8 @@ struct CtmMaskSettings {
     float stagger = 0.50f;
     float strength = 0.85f;
     float white_level = 0.58f;
-    float beam_height = 0.75f;
+    float gaussian_fwhm = 0.90f;
+    bool raster_bypass = false;
 };
 
 struct CtmMaskParameter {
@@ -72,7 +73,7 @@ inline constexpr std::array CtmMaskParameters{
     CtmMaskParameter{"stagger", &CtmMaskSettings::stagger, 0., 1., 0.01},
     CtmMaskParameter{"strength", &CtmMaskSettings::strength, 0., 1., 0.01},
     CtmMaskParameter{"whiteLevel", &CtmMaskSettings::white_level, 0.10, 1., 0.01},
-    CtmMaskParameter{"beamHeight", &CtmMaskSettings::beam_height, 0.10, 1., 0.01}
+    CtmMaskParameter{"gaussianFwhm", &CtmMaskSettings::gaussian_fwhm, 0.60, 1.20, 0.01}
 };
 
 inline constexpr float GtBeamFwhmMin = 0.35f;

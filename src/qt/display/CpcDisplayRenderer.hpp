@@ -78,6 +78,8 @@ private:
         Shader::ID face = -1;
         Shader::ID lattice = -1;
         Shader::ID controls = -1;
+        Shader::ID ctm_raster_bypass = -1;
+        Shader::ID ctm_gaussian_fwhm = -1;
     };
     PostFxProgram gt_post;
     PostFxProgram ctm_post;

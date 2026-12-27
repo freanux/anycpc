@@ -261,7 +261,6 @@ void CpcDisplayRenderer::create_gl_objects()
         shader.activate();
         shader.set_value(shader.get_location("tex"), 0);
         program.time = shader.get_location("time");
-        program.scanline_intensity = shader.get_location("scanline_intensity");
         program.rgb_shift = shader.get_location("rgb_shift");
         program.snow = shader.get_location("snow");
         program.long_wave_distortion = shader.get_location("long_wave_distortion");
@@ -278,7 +277,10 @@ void CpcDisplayRenderer::create_gl_objects()
             program.face = shader.get_location("ctm_face_mm");
             program.lattice = shader.get_location("ctm_lattice");
             program.controls = shader.get_location("ctm_controls");
+            program.ctm_raster_bypass = shader.get_location("ctm_raster_bypass");
+            program.ctm_gaussian_fwhm = shader.get_location("ctm_gaussian_fwhm");
         } else {
+            program.scanline_intensity = shader.get_location("scanline_intensity");
             program.use_phosphor = shader.get_location("use_phosphor");
             program.phosphor_colour = shader.get_location("phosphor_colour");
             program.gt_beam_fwhm = shader.get_location("gt_beam_fwhm");
@@ -402,7 +404,6 @@ bool CpcDisplayRenderer::render(const CpcFrameExchange::AcquiredFrame& acquired)
     Shader& shader = *program.shader;
     shader.activate();
     shader.set_value(program.time, frame.timer);
-    shader.set_value(program.scanline_intensity, 1.0f - frame.scanline_intensity);
     shader.set_value(program.rgb_shift, frame.rgb_shift);
     shader.set_value(program.snow, frame.monitor_snow);
     shader.set_value(program.long_wave_distortion, frame.long_wave_distortion);
@@ -421,8 +422,11 @@ bool CpcDisplayRenderer::render(const CpcFrameExchange::AcquiredFrame& acquired)
         const auto& ctm = frame.ctm_mask;
         shader.set_value(program.face, ctm.face_width_mm, ctm.face_height_mm);
         shader.set_value(program.lattice, ctm.pitch_x_mm, ctm.pitch_y_mm, ctm.element_width, ctm.element_height);
-        shader.set_value(program.controls, ctm.stagger, ctm.strength, ctm.white_level, ctm.beam_height);
+        shader.set_value(program.controls, ctm.stagger, ctm.strength, ctm.white_level);
+        shader.set_value(program.ctm_raster_bypass, ctm.raster_bypass);
+        shader.set_value(program.ctm_gaussian_fwhm, ctm.gaussian_fwhm);
     } else {
+        shader.set_value(program.scanline_intensity, 1.0f - frame.scanline_intensity);
         shader.set_value(program.use_phosphor, use_phosphor);
         const auto& colour = GtPhosphorColours[static_cast<size_t>(frame.monitor_type)];
         shader.set_value(program.phosphor_colour, colour[0], colour[1], colour[2]);

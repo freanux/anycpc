@@ -567,6 +567,8 @@ MonitorSettings ApplicationSettings::monitor_settings() const
     if (valid_beam_fwhm && std::isfinite(beam_fwhm)) {
         result.gt_beam_fwhm = std::clamp(beam_fwhm, GtBeamFwhmMin, GtBeamFwhmMax);
     }
+    result.ctm_mask.raster_bypass = settings.value(QStringLiteral("monitor/ctm_mask/rasterBypass"),
+                                                   result.ctm_mask.raster_bypass).toBool();
     for (const auto& parameter : CtmMaskParameters) {
         auto& value = result.ctm_mask.*parameter.value;
         bool valid = false;
@@ -614,6 +616,7 @@ void ApplicationSettings::set_monitor_settings(
     write_aperture(QStringLiteral("monitor/aperture/gt"), monitor_settings.aperture.gt);
     write_aperture(QStringLiteral("monitor/aperture/ctm"), monitor_settings.aperture.ctm);
     settings.setValue(QStringLiteral("monitor/aperture/full_width"), monitor_settings.aperture.full_width);
+    settings.setValue(QStringLiteral("monitor/ctm_mask/rasterBypass"), monitor_settings.ctm_mask.raster_bypass);
     for (const auto& parameter : CtmMaskParameters) {
         settings.setValue(QStringLiteral("monitor/ctm_mask/") + QString::fromLatin1(parameter.key),
                           monitor_settings.ctm_mask.*parameter.value);
