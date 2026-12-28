@@ -47,6 +47,7 @@ private:
     Control gt_beam_fwhm;
     QCheckBox *phosphor_persistence;
     QCheckBox *full_width;
+    QCheckBox *gt_reference_aspect;
     QCheckBox *ctm_raster_bypass;
     Control gt_aperture_width;
     Control gt_aperture_center;

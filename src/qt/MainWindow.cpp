@@ -57,6 +57,16 @@ constexpr size_t MaximumArchiveMediaSize = 128 * 1024 * 1024;
 const QSize NativeDisplaySize(VDU::ScreenWidth, VDU::ScreenHeight);
 const QSize DefaultDisplaySize = NativeDisplaySize * 2;
 
+bool gt_reference_aspect_enabled(const EmulationUiState& state)
+{
+    return state.monitor_type != MonitorType::CtmColour && state.monitor_settings.aperture.gt_reference_aspect;
+}
+
+QSize with_gt_reference_aspect(const QSize& size)
+{
+    return {std::max(1, qRound(size.width() * GtReferenceWidthScale)), size.height()};
+}
+
 class CpcMenuBarStyle final : public QProxyStyle
 {
 public:
@@ -94,6 +104,8 @@ MainWindow::MainWindow(QWidget *parent)
 {
     ui->setupUi(this);
     settings.set_model_type(selected_model);
+    emulation_ui_state.monitor_type = settings.monitor_type();
+    emulation_ui_state.monitor_settings = settings.monitor_settings();
     debugger_window->set_rom_sources(active_machine.roms);
 
     qApp->installEventFilter(this);
@@ -827,6 +839,7 @@ void MainWindow::create_menus() {
         settings.set_resizable_window(enabled);
         if (!fullscreen) {
             apply_window_size_constraints();
+            update_display_geometry();
         }
     });
 
@@ -1001,7 +1014,12 @@ void MainWindow::apply_emulation_ui_state(const EmulationUiState& state) {
         emulation_ui_state.execution_mode == CPC::ExecutionMode::Running &&
         state.execution_mode == CPC::ExecutionMode::Paused;
     const bool memory_changed = emulation_ui_state.memory_size != state.memory_size;
+    const bool aspect_changed = gt_reference_aspect_enabled(emulation_ui_state) != gt_reference_aspect_enabled(state);
     emulation_ui_state = state;
+    if (aspect_changed) {
+        if (!fullscreen && !actions.resizable_window->isChecked()) apply_window_size_constraints();
+        update_display_geometry();
+    }
     display_renderer->set_unthrottled(state.emulation_speed_settings.insane_mode);
     if (memory_changed) update_model_actions();
     const bool paused = state.execution_mode == CPC::ExecutionMode::Paused;    
@@ -1576,7 +1594,9 @@ void MainWindow::apply_window_size_constraints()
         layout()->activate();
     } else {
         if (isMaximized()) showNormal();
-        ui->centralwidget->setMinimumSize(DefaultDisplaySize);
+        const QSize display_size = gt_reference_aspect_enabled(emulation_ui_state)
+            ? with_gt_reference_aspect(DefaultDisplaySize) : DefaultDisplaySize;
+        ui->centralwidget->setMinimumSize(display_size);
         setFixedSize(minimumSizeHint());
     }
 }
@@ -1641,9 +1661,12 @@ void MainWindow::update_display_geometry()
     const int zoom = std::min(
         available.width() / NativeDisplaySize.width(),
         available.height() / NativeDisplaySize.height());
-    const QSize display_size = fullscreen && !fullscreen_fit_to_screen && zoom >= 1
+    const bool narrow_gt = gt_reference_aspect_enabled(emulation_ui_state);
+    const QSize fit_size = !fullscreen && narrow_gt ? with_gt_reference_aspect(DefaultDisplaySize) : NativeDisplaySize;
+    QSize display_size = fullscreen && !fullscreen_fit_to_screen && zoom >= 1
         ? NativeDisplaySize * zoom
-        : NativeDisplaySize.scaled(available.size(), Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
+        : fit_size.scaled(available.size(), Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
+    if (fullscreen && narrow_gt) display_size = with_gt_reference_aspect(display_size);
     display_container->setGeometry(
         QRect(available.x() + (available.width() - display_size.width()) / 2,
               available.y() + (available.height() - display_size.height()) / 2,

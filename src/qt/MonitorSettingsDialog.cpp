@@ -129,6 +129,9 @@ MonitorSettingsDialog::MonitorSettingsDialog(
     full_width = new QCheckBox(tr("Full-width reference (768 dots)"), aperture);
     connect(full_width, &QCheckBox::toggled, this, [this] { update_settings(); });
     aperture_layout->addRow(full_width);
+    gt_reference_aspect = new QCheckBox(tr("GT65 reference aspect (2.3% narrower)"), aperture);
+    connect(gt_reference_aspect, &QCheckBox::toggled, this, [this] { update_settings(); });
+    aperture_layout->addRow(gt_reference_aspect);
     tabs->addTab(aperture, tr("Aperture"));
     dialog_layout->addWidget(tabs);
 
@@ -231,6 +234,8 @@ void MonitorSettingsDialog::set_controls(
     set_control(ctm_aperture_center, new_settings.aperture.ctm.center);
     const QSignalBlocker full_width_blocker(full_width);
     full_width->setChecked(new_settings.aperture.full_width);
+    const QSignalBlocker gt_aspect_blocker(gt_reference_aspect);
+    gt_reference_aspect->setChecked(new_settings.aperture.gt_reference_aspect);
     const QSignalBlocker phosphor_blocker(phosphor_persistence);
     phosphor_persistence->setChecked(new_settings.phosphor_persistence);
     for (size_t i = 0; i < CtmMaskParameters.size(); ++i) {
@@ -270,6 +275,7 @@ void MonitorSettingsDialog::update_settings(bool preview)
     settings.aperture.ctm = {static_cast<int>(ctm_aperture_width.value->value()),
                              static_cast<float>(ctm_aperture_center.value->value())};
     settings.aperture.full_width = full_width->isChecked();
+    settings.aperture.gt_reference_aspect = gt_reference_aspect->isChecked();
     settings.gt_beam_fwhm = static_cast<float>(gt_beam_fwhm.value->value());
     settings.ctm_mask.raster_bypass = ctm_raster_bypass->isChecked();
     for (size_t i = 0; i < CtmMaskParameters.size(); ++i) {

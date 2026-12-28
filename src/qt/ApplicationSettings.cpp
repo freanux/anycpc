@@ -562,6 +562,8 @@ MonitorSettings ApplicationSettings::monitor_settings() const
     read_aperture(QStringLiteral("monitor/aperture/gt"), result.aperture.gt);
     read_aperture(QStringLiteral("monitor/aperture/ctm"), result.aperture.ctm);
     result.aperture.full_width = settings.value(QStringLiteral("monitor/aperture/full_width"), false).toBool();
+    result.aperture.gt_reference_aspect =
+        settings.value(QStringLiteral("monitor/aperture/gt_reference_aspect"), false).toBool();
     bool valid_beam_fwhm = false;
     const float beam_fwhm = settings.value(QStringLiteral("monitor/gt_beam_fwhm")).toFloat(&valid_beam_fwhm);
     if (valid_beam_fwhm && std::isfinite(beam_fwhm)) {
@@ -616,6 +618,7 @@ void ApplicationSettings::set_monitor_settings(
     write_aperture(QStringLiteral("monitor/aperture/gt"), monitor_settings.aperture.gt);
     write_aperture(QStringLiteral("monitor/aperture/ctm"), monitor_settings.aperture.ctm);
     settings.setValue(QStringLiteral("monitor/aperture/full_width"), monitor_settings.aperture.full_width);
+    settings.setValue(QStringLiteral("monitor/aperture/gt_reference_aspect"), monitor_settings.aperture.gt_reference_aspect);
     settings.setValue(QStringLiteral("monitor/ctm_mask/rasterBypass"), monitor_settings.ctm_mask.raster_bypass);
     for (const auto& parameter : CtmMaskParameters) {
         settings.setValue(QStringLiteral("monitor/ctm_mask/") + QString::fromLatin1(parameter.key),

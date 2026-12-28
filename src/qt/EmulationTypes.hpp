@@ -86,11 +86,14 @@ struct HorizontalAperture {
 
 inline constexpr HorizontalAperture GtReferenceAperture{728, 384.0f};
 inline constexpr HorizontalAperture CtmReferenceAperture{746, 379.0f};
+// Active picture width-to-height ratios measured on a GT65 and a CTM644-2.
+inline constexpr double GtReferenceWidthScale = (230.0 / 152.0) / (240.0 / 155.0);
 
 struct MonitorApertureSettings {
     HorizontalAperture gt = GtReferenceAperture;
     HorizontalAperture ctm = CtmReferenceAperture;
     bool full_width = false;
+    bool gt_reference_aspect = false;
 
     HorizontalAperture effective(MonitorType type, int source_width) const {
         const float source_center = source_width * 0.5f;
