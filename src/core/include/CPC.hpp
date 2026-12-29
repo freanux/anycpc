@@ -18,6 +18,7 @@
 #include "Printer.hpp"
 #include "DSK.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -67,10 +68,25 @@ public:
         StepOut
     };
 
+    enum class SliceStop {
+        BudgetExhausted,
+        Paused,
+        AudioPending,
+        Stopped
+    };
+
+    struct SliceResult {
+        std::size_t instructions;
+        uint64_t elapsed_t_states;
+        SliceStop stop;
+    };
+
     CPC();
     virtual ~CPC();
 
     void run();
+    // The host handles commands between calls. A zero budget makes no progress.
+    SliceResult run_slice(std::size_t instruction_budget);
     void quit();
     void resume();
     void pause();
@@ -89,6 +105,7 @@ public:
     void load_snapshot(const std::vector<byte>& snapshot);
     void load_binary(const std::vector<byte>& data, word address);
     ExecutionMode get_execution_mode() const;
+    uint64_t get_t_state() const;
 
 protected:
     static const int DebuggerDisassemblyLineCount = 18;
@@ -124,6 +141,7 @@ protected:
 
 private:
     bool emulation_running;
+    bool slice_audio_pending = false;
     ExecutionMode execution_mode;
     MemoryType memory_type;
     TVSystem tv_system;
@@ -133,6 +151,7 @@ private:
     int cycle_count;
     uint64_t cycle_timer_cycles;
     int fps_counter;
+    std::int64_t last_fps_update_us = 0;
     bool autotype;
     size_t autotype_pos;
     bool autotype_release;
@@ -165,6 +184,9 @@ private:
     void advance_components(int t_states, int fdc_t_states);
     void load_roms();
     void execute();
+    bool execute_instruction();
+    bool complete_frame();
+    void wait_for_frame_audio();
     bool submit_frame_audio();
     bool step_over_completed();
     bool step_out_completed();

@@ -145,11 +145,55 @@ Printer& CPC::get_printer() { return *this; }
 
 void CPC::run() {
     emulation_running = true;
+    last_fps_update_us = get_microseconds();
+    if (slice_audio_pending) {
+        slice_audio_pending = false;
+        wait_for_frame_audio();
+    }
     execute();
+}
+
+CPC::SliceResult CPC::run_slice(std::size_t instruction_budget) {
+    if (instruction_budget == 0) {
+        return {0, 0, SliceStop::BudgetExhausted};
+    }
+    if (slice_audio_pending) {
+        if (!submit_frame_audio()) {
+            return {0, 0, SliceStop::AudioPending};
+        }
+        slice_audio_pending = false;
+    }
+    if (execution_mode == ExecutionMode::Paused) {
+        return {0, 0, SliceStop::Paused};
+    }
+    if (!emulation_running) {
+        emulation_running = true;
+        last_fps_update_us = get_microseconds();
+    }
+
+    // At instruction boundaries the FDC has consumed any deferred I/O ticks.
+    const uint64_t start_t_states = FDC::clock_t_states;
+    for (std::size_t executed = 0; executed < instruction_budget;) {
+        const bool audio_ready = execute_instruction();
+        ++executed;
+        const uint64_t elapsed_t_states = FDC::clock_t_states - start_t_states;
+        if (!emulation_running) {
+            return {executed, elapsed_t_states, SliceStop::Stopped};
+        }
+        if (!audio_ready) {
+            slice_audio_pending = true;
+            return {executed, elapsed_t_states, SliceStop::AudioPending};
+        }
+        if (execution_mode == ExecutionMode::Paused) {
+            return {executed, elapsed_t_states, SliceStop::Paused};
+        }
+    }
+    return {instruction_budget, FDC::clock_t_states - start_t_states, SliceStop::BudgetExhausted};
 }
 
 void CPC::quit() {
     emulation_running = false;
+    slice_audio_pending = false;
 }
 
 void CPC::resume() {
@@ -298,6 +342,10 @@ bool CPC::is_autotype_active() const {
 
 CPC::ExecutionMode CPC::get_execution_mode() const {
     return execution_mode;
+}
+
+uint64_t CPC::get_t_state() const {
+    return FDC::clock_t_states;
 }
 
 CPC::BeamPosition CPC::get_beam_position() const {
@@ -807,8 +855,57 @@ bool CPC::submit_frame_audio() {
     return true;
 }
 
+void CPC::wait_for_frame_audio() {
+    do {
+        wait_for_emulation_event();
+        process_pending_commands(false);
+    } while (emulation_running && !submit_frame_audio());
+}
+
+bool CPC::complete_frame() {
+    ++fps_counter;
+    render(RenderModeFrame);
+    frame_completed = 0;
+
+    if (cycle_count >= 1) {
+        return true;
+    }
+    cycle_count += CpcClock::PalFrameTStates;
+
+    // Sample host-time statistics at the frame boundary.
+    const std::int64_t now_us = get_microseconds();
+    if (now_us - last_fps_update_us >= 990000) {
+        last_fps_update_us = now_us;
+        disp_fps_counter = fps_counter;
+        disp_emulation_speed = static_cast<int>(round((cycle_timer_cycles * 100.0) / CpcClock::PlaybackCpuHz));
+        fps_counter = 0;
+        cycle_timer_cycles = 0;
+    }
+
+    return submit_frame_audio();
+}
+
+inline bool CPC::execute_instruction() {
+    Z80::execute();
+    const bool pause_after_instruction =
+        execution_mode == ExecutionMode::StepInto ||
+        (execution_mode == ExecutionMode::StepOver && step_over_completed()) ||
+        (execution_mode == ExecutionMode::StepOut && step_out_completed()) ||
+        Debugger::is_breakpoint(reg_PC);
+
+    if (!emulation_running) {
+        return true;
+    }
+
+    const bool audio_ready = !frame_completed || complete_frame();
+    // Honor a completed step or breakpoint before handling queued commands.
+    if (pause_after_instruction) {
+        pause();
+    }
+    return audio_ready;
+}
+
 void CPC::execute() {
-    std::int64_t last_fps_update_us = get_microseconds();
     while (emulation_running) {
         process_pending_commands(execution_mode == ExecutionMode::Paused);
 
@@ -816,54 +913,9 @@ void CPC::execute() {
             continue;
         }
 
-        // Execute one instruction at a time. Debugger commands are processed
-        // before the next instruction, at a stable Z80 instruction boundary.
-        Z80::execute();
-        const bool pause_after_instruction =
-            execution_mode == ExecutionMode::StepInto ||
-            (execution_mode == ExecutionMode::StepOver && step_over_completed()) ||
-            (execution_mode == ExecutionMode::StepOut && step_out_completed()) ||
-            Debugger::is_breakpoint(reg_PC);
-
-        if (!emulation_running) {
-            continue;
-        }
-
-        if (frame_completed) {
-            // render frame
-            fps_counter++;
-            render(RenderModeFrame);
-            frame_completed = 0;
-
-            // 50hz clock?
-            if (cycle_count < 1) {
-                // next cycle
-                cycle_count += CpcClock::PalFrameTStates;
-
-                // Sample host-time statistics at the frame boundary.
-                const std::int64_t now_us = get_microseconds();
-                if (now_us - last_fps_update_us >= 990000) {
-                    last_fps_update_us = now_us;
-                    disp_fps_counter = fps_counter;
-                    disp_emulation_speed = static_cast<int>(round((cycle_timer_cycles * 100.0) / CpcClock::PlaybackCpuHz));
-                    fps_counter = 0;
-                    cycle_timer_cycles = 0;
-                }
-
-                if (!submit_frame_audio()) {
-                    // Honor a completed step or breakpoint before handling queued commands.
-                    if (pause_after_instruction) pause();
-                    do {
-                        wait_for_emulation_event();
-                        process_pending_commands(false);
-                    } while (emulation_running && !submit_frame_audio());
-                    continue;
-                }
-            }
-        }
-
-        if (pause_after_instruction) {
-            pause();
+        // Debugger commands are processed at a stable Z80 instruction boundary.
+        if (!execute_instruction()) {
+            wait_for_frame_audio();
         }
     }
 }

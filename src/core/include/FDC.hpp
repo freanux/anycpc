@@ -9,6 +9,7 @@
 #include "DataReader.hpp"
 
 #include <deque>
+#include <optional>
 #include <stdint.h>
 #include <string>
 
@@ -23,9 +24,35 @@ public:
     FDC(Interface& interface, SoundController& sound_controller);
     virtual ~FDC();
 
-    void insert_disk(int drive, DSK *disk);
+    enum class DiskStorage : byte { File, Memory };
+
+    struct EjectedDisk {
+        std::string name;
+        std::vector<byte> bytes;
+        bool write_protected;
+    };
+
+    struct DriveStatus {
+        uint64_t spindle_phase;
+        int spindle_speed;
+        byte cylinder;
+        byte head;
+        bool inserted;
+        bool write_protected;
+        bool modified;
+        bool ready;
+        bool led_on;
+        bool motor_on;
+    };
+
+    void insert_disk(int drive, DSK *disk, DiskStorage storage = DiskStorage::File);
     void eject_disk(int drive);
+    // Export acknowledges changes to a memory-backed disk after serialization succeeds.
+    std::vector<byte> export_disk(int drive);
+    // A modified disk is serialized before detaching. Clean or empty drives return nullopt.
+    std::optional<EjectedDisk> eject_disk_to_memory(int drive);
     DSK *get_disk(int drive);
+    std::optional<DriveStatus> get_drive_status(int drive) const;
     bool is_disk_inserted(int drive) const;
     bool is_fdd_led_on(int drive) const;
 
@@ -93,6 +120,7 @@ private:
 
     struct DriveState {
         bool led_on;
+        DiskStorage storage;
         DSK *disk_image;
         byte current_track;
         byte new_track;
@@ -187,6 +215,7 @@ private:
     float seek_sound_pitch = 1.0f;
     byte format_ids[4096];
 
+    void detach_disk(int drive);
     void receive_command_byte(byte value);
     byte read_result_byte();
     byte read_execution_byte();

@@ -179,9 +179,11 @@ FDC::~FDC() {
 
         // Destructors must not let save errors escape. Explicit ejects
         // propagate save errors to the caller instead.
-        try {
-            disk->save();
-        } catch (...) {
+        if (drives[drive].storage == DiskStorage::File) {
+            try {
+                disk->save();
+            } catch (...) {
+            }
         }
 
         delete disk;
@@ -205,10 +207,11 @@ void FDC::load_disk_drive_sound(DriveSound sound, const DataReader& data, double
     }
 }
 
-void FDC::insert_disk(int drive, DSK *disk) {
+void FDC::insert_disk(int drive, DSK *disk, DiskStorage storage) {
     if (drive >= 0 && drive < 2) {
         clear_seek_sounds(drive);
         drives[drive].disk_image = disk;
+        drives[drive].storage = storage;
         drives[drive].head_loaded = false;
         if (drive_ready(drive)) {
             flags |= drive == 0 ? FlagStatusDriveA : FlagStatusDriveB;
@@ -217,23 +220,52 @@ void FDC::insert_disk(int drive, DSK *disk) {
 }
 
 void FDC::eject_disk(int drive) {
-    if (drive < 0 || drive >= 2) {
-        return;
-    }
-
-    DSK *disk = drives[drive].disk_image;
+    DSK *disk = get_disk(drive);
     if (!disk) {
         return;
     }
 
     // Save before detaching the image. If saving fails, leave the disc
     // inserted so the caller can report the error without losing changes.
-    disk->save();
+    if (drives[drive].storage == DiskStorage::File) {
+        disk->save();
+    } else if (disk->is_modified()) {
+        throw DSKException("Export the modified disk before ejecting it.");
+    }
+    detach_disk(drive);
+}
+
+std::vector<byte> FDC::export_disk(int drive) {
+    DSK *disk = get_disk(drive);
+    if (!disk) {
+        return {};
+    }
+    auto bytes = disk->serialize();
+    if (drives[drive].storage == DiskStorage::Memory) {
+        disk->modified = false;
+    }
+    return bytes;
+}
+
+std::optional<FDC::EjectedDisk> FDC::eject_disk_to_memory(int drive) {
+    const DSK *disk = get_disk(drive);
+    if (!disk) {
+        return std::nullopt;
+    }
+    std::optional<EjectedDisk> image;
+    if (disk->is_modified()) {
+        image = EjectedDisk{disk->filename, disk->serialize(), disk->is_write_protected()};
+    }
+    detach_disk(drive);
+    return image;
+}
+
+void FDC::detach_disk(int drive) {
     const bool was_ready = drive_ready(drive);
     if (drive == current_drive && phase == PhaseExecute) {
         abort_transfer(St0AbnormalNotReady, 0);
     }
-    delete disk;
+    delete drives[drive].disk_image;
     drives[drive].disk_image = nullptr;
     drives[drive].head_loaded = false;
     clear_seek_sounds(drive);
@@ -247,6 +279,18 @@ DSK *FDC::get_disk(int drive) {
         return drives[drive].disk_image;
     }
     return 0;
+}
+
+std::optional<FDC::DriveStatus> FDC::get_drive_status(int drive) const {
+    if (drive < 0 || drive >= 2) {
+        return std::nullopt;
+    }
+    const auto& state = drives[drive];
+    const DSK *disk = state.disk_image;
+    const auto position = spindle_at(clock_t_states);
+    return DriveStatus{position.phase, position.speed, state.current_track, state.selected_head,
+                       disk != nullptr, disk && disk->is_write_protected(), disk && disk->is_modified(),
+                       drive_ready(drive), state.led_on, motor_on != 0};
 }
 
 bool FDC::is_disk_inserted(int drive) const {

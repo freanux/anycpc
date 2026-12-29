@@ -154,13 +154,30 @@ void DSK::save() {
         return;
     }
 
+    DiskSaveFile output(filename);
+    const auto header = write_image([&output](const void *data, size_t size) { output.write(data, size); });
+    output.replace_target();
+    dsk_header = header;
+    modified = false;
+}
+
+std::vector<byte> DSK::serialize() const {
+    std::vector<byte> bytes;
+    write_image([&bytes](const void *data, size_t size) {
+        const auto* start = static_cast<const byte*>(data);
+        bytes.insert(bytes.end(), start, start + size);
+    });
+    return bytes;
+}
+
+template<typename Write>
+DSK::dsk_header_t DSK::write_image(Write write) const {
     static_assert(sizeof(dsk_header_t) == DskHeaderSize);
     static_assert(sizeof(DiskCreatorName) - 1 == sizeof(dsk_header_t::creator));
     static_assert(offsetof(dsk_track_t, data) == DskHeaderSize);
-    DiskSaveFile output(filename);
     auto header = dsk_header;
     memcpy(header.creator, DiskCreatorName, sizeof(header.creator));
-    output.write(&header, DskHeaderSize);
+    write(&header, DskHeaderSize);
 
     if (image_type != ImageTypeStandard && image_type != ImageTypeExtended) {
         throw DSKException("Unsupported disk image type.");
@@ -176,17 +193,15 @@ void DSK::save() {
             }
 
             const auto& track = tracks[cylinder][side];
-            output.write(&track, DskHeaderSize);
+            write(&track, DskHeaderSize);
             const size_t payload_size = track_size - DskHeaderSize;
             if (payload_size > 0) {
-                output.write(track.data, payload_size);
+                write(track.data, payload_size);
             }
         }
     }
 
-    output.replace_target();
-    dsk_header = header;
-    modified = false;
+    return header;
 }
 
 void DSK::format(Format format_type) {

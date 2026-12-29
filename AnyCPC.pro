@@ -8,6 +8,14 @@ CONFIG += \
     link_pkgconfig \
     resources_big
 
+linux:gcc:!clang:!no_lto {
+    !contains(QMAKE_CXXFLAGS_RELEASE, -flto.*): QMAKE_CXXFLAGS_RELEASE += -flto=auto
+    !contains(QMAKE_LFLAGS_RELEASE, -flto.*): QMAKE_LFLAGS_RELEASE += -flto=auto
+
+    # The two-pass resource compiler needs a regular object file.
+    isEmpty(RCC_CXX): RCC_CXX = $$QMAKE_CXX $(CXXFLAGS) -fno-lto
+}
+
 !system($$pkgConfigExecutable() --atleast-version=1.21.0 openal): error("AnyCPC requires OpenAL Soft 1.21.0 or later.")
 
 DEFINES += GL_GLEXT_PROTOTYPES

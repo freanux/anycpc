@@ -6,6 +6,7 @@
 #include "DataReader.hpp"
 
 #include <cstddef>
+#include <vector>
 
 class DSKException : public Exception {
 public:
@@ -45,6 +46,7 @@ public:
     ~DSK();
 
     void save();
+    std::vector<byte> serialize() const;
     void format(Format format_type);
     void format(const geometry_t *geom);
     bool is_write_protected() const;
@@ -119,6 +121,8 @@ private:
     dsk_header_t dsk_header;
     dsk_track_t tracks[TrackMax][SideMax];
 
+    template<typename Write>
+    dsk_header_t write_image(Write write) const;
     void init_disk();
     void open_disk(const DataReader& data);
     void close_disk();
