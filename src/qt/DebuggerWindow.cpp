@@ -1684,6 +1684,17 @@ void DebuggerWindow::apply_emulation_ui_state(const EmulationUiState& state)
 
     if (state.debugger.valid) {
         update_snapshot(state.debugger);
+        if (state.debugger.stop && state.debugger.stop->watchpoint) {
+            const auto& hit = *state.debugger.stop->watchpoint;
+            const auto address = QStringLiteral("%1").arg(hit.address, 4, 16, QLatin1Char('0')).toUpper();
+            QString description;
+            switch (hit.type) {
+                case CpcDebug::WatchpointType::Write: description = tr("Write watchpoint at %1").arg(address); break;
+                case CpcDebug::WatchpointType::Read: description = tr("Read watchpoint at %1").arg(address); break;
+                case CpcDebug::WatchpointType::Access: description = tr("Access watchpoint at %1").arg(address); break;
+            }
+            state_value->setText(gdb_attached ? tr("%1 (GDB control)").arg(description) : description);
+        }
     }
     if (state.debugger_instruction_result) {
         handle_instruction_result(*state.debugger_instruction_result);

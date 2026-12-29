@@ -16,7 +16,7 @@ inline constexpr unsigned RegisterCount = 13;
 
 enum class Operation {
     ReadRegisters, WriteRegister, WriteRegisters, ReadMemory, WriteMemory,
-    Breakpoint, Continue, Step, Interrupt, ResetHalt, Detach
+    Breakpoint, Watchpoint, Continue, Step, Interrupt, ResetHalt, Detach
 };
 
 struct Request {
@@ -31,9 +31,16 @@ struct Request {
     bool has_address = false;
     bool hardware = false;
     bool insert = false;
+    CpcDebug::WatchpointType watchpoint = CpcDebug::WatchpointType::Write;
 };
 
-enum class Stop { Trap, Interrupt, SoftwareBreakpoint, HardwareBreakpoint };
+struct Stop {
+    enum Reason { Trap, Interrupt, SoftwareBreakpoint, HardwareBreakpoint, WriteWatchpoint, ReadWatchpoint, AccessWatchpoint };
+    Stop(Reason reason, word address = 0) : reason(reason), address(address) {}
+
+    Reason reason;
+    word address;
+};
 
 struct Result {
     bool ok = true;

@@ -34,7 +34,7 @@ protected:
         t_states = 4;
         const byte next_b = decrement_byte(reg_B);
         reg_B = next_b;
-        timed_out_handler(get_BC(), memory.read_byte(reg_HL), OutputCycle::Block);
+        timed_out_handler(get_BC(), memory.read_cpu_byte(reg_HL), OutputCycle::Block);
         return next_b;
     }
 
@@ -142,10 +142,18 @@ private:
     void ex_af_af();
     byte rlc(byte value);
 
-    byte read_pc_byte() {
-        // This read advances PC without an M1 refresh increment.
+    byte fetch_opcode() {
+        // The caller accounts for M1 refresh, including the non-M1 indexed CB opcode.
         return memory.read_byte(reg_PC++);
     }
+
+    byte read_pc_byte() {
+        // Immediate and displacement reads do not increment refresh.
+        return memory.read_byte(reg_PC++);
+    }
+
+    byte peek_pc_byte() { return memory.read_byte(reg_PC); }
+    word peek_pc_word() { return memory.read_word(reg_PC); }
 
     void set_D(byte value);
     void set_E(byte value);
@@ -163,7 +171,7 @@ private:
     word sbc_16(word a, word b);
 
     word read_pc_word() {
-        word w = memory.read_word(reg_PC);
+        word w = peek_pc_word();
         reg_PC += 2;
 
         return w;
@@ -177,7 +185,7 @@ private:
     void exx();
 
     word read_indexed_address() {
-        return add_displacement(index_register_value, memory.read_byte(reg_PC++));
+        return add_displacement(index_register_value, read_pc_byte());
     }
 
     void ld_a_i();
@@ -191,7 +199,7 @@ private:
     byte dec_8(byte b);
 
     word pop_word() {
-        word w = memory.read_word(reg_SP);
+        word w = memory.read_cpu_word(reg_SP);
         reg_SP += 2;
 
         return w;
@@ -206,7 +214,7 @@ private:
 
     void restart(word vector) {
         reg_SP -= 2;
-        memory.write_word(reg_SP, reg_PC);
+        memory.write_cpu_word(reg_SP, reg_PC);
         reg_PC = vector;
     }
 
@@ -228,7 +236,7 @@ private:
 
     void return_from_call() {
         debugger._ret = true;
-        reg_PC = memory.read_word(reg_SP);
+        reg_PC = memory.read_cpu_word(reg_SP);
         reg_SP += 2;
     }
 
@@ -244,7 +252,7 @@ private:
     void call_absolute() {
         // The stack write precedes the operand read, including when the addresses overlap.
         reg_SP -= 2;
-        memory.write_word(reg_SP, static_cast<word>(reg_PC + 2));
+        memory.write_cpu_word(reg_SP, static_cast<word>(reg_PC + 2));
         reg_PC = read_pc_word();
     }
 

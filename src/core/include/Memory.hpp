@@ -4,6 +4,7 @@
 #include "Types.hpp"
 #include "Exception.hpp"
 #include "DataReader.hpp"
+#include "CpcDebug.hpp"
 
 #include <array>
 #include <memory>
@@ -65,26 +66,65 @@ private:
 
     void reset();
 
-    byte read_byte(word address) {
+    template<bool Watched>
+    byte load_byte(word address) {
         const word bank = page_read[address >> 14];
         const byte value = banks[bank][address & BankAddressMask].data;
 #ifdef ANYCPC_Z80_TRACE
         z80_trace::memory_access(false, bank, address, value);
 #endif
+        if constexpr (Watched) {
+            record_data_access(CpcDebug::DataAccess::Read, address, bank);
+        }
         return value;
     }
 
+    byte read_byte(word address) { return load_byte<false>(address); }
     void write_byte(word address, byte content);
     word read_word(word address);
     void write_word(word address, word content);
+    byte read_cpu_byte(word address) {
+        if (debug_points & ReadWatch) return read_watched_byte(address);
+        return read_byte(address);
+    }
+    word read_cpu_word(word address);
+    void write_cpu_byte(word address, byte content);
+    void write_cpu_word(word address, word content);
+    // Keep the watched accesses out of the instruction handlers' register allocation.
+    [[gnu::cold, gnu::noinline]] byte read_watched_byte(word address);
+    [[gnu::cold, gnu::noinline]] void write_watched_byte(word address, byte content);
+    template<bool Watched> void store_byte(word address, byte content);
     void clear_bank_data(int first_bank, int end_bank);
     bool has_breakpoint(word bank, word offset) const {
         return (banks[bank][offset].debug_flags & BreakpointFlag) != 0;
     }
     void set_breakpoint(word bank, word offset, bool enabled);
 
-    std::size_t physical_breakpoints = 0;
+    // Keep the breakpoint count and watchpoint flags in the same boundary check.
+    static constexpr std::size_t WriteWatch = std::size_t{1} << 30;
+    static constexpr std::size_t ReadWatch = std::size_t{1} << 31;
+    static constexpr std::size_t WatchFlags = WriteWatch | ReadWatch;
+    static_assert(DebugMetadataSize < WriteWatch);
+    std::size_t debug_points = 0;
     uint64_t physical_breakpoint_revision = 0;
+
+    struct WatchpointRange {
+        CpcDebug::Session session;
+        CpcDebug::WatchpointType type;
+        uint32_t begin;
+        uint32_t end;
+    };
+    struct DataHit {
+        CpcDebug::Session session;
+        CpcDebug::WatchpointType type;
+        CpcDebug::DataAccess access;
+        word address;
+        word bank;
+    };
+    std::vector<WatchpointRange> watchpoints;
+    std::optional<DataHit> data_hit;
+    void update_watchpoint_access();
+    void record_data_access(CpcDebug::DataAccess access, word address, word bank);
 };
 
 #endif

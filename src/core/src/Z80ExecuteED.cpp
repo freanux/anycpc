@@ -5,7 +5,7 @@ void Z80::execute_ed() {
     byte c, b;
 
     refresh_counter++;
-    const byte opcode = memory.read_byte(reg_PC++);
+    const byte opcode = fetch_opcode();
     t_states += ed_opcode_t_states.entries[opcode];
 
     const auto read_register_port = [this] {
@@ -94,28 +94,28 @@ void Z80::execute_ed() {
             reg_HL = adc_16(reg_HL, reg_SP);
             break;
         case 67:   //LD (nn),BC
-            memory.write_word(read_pc_word(), get_BC());
+            memory.write_cpu_word(read_pc_word(), get_BC());
             break;
         case 75:   //LD BC,(nn)
-            set_BC(memory.read_word(read_pc_word()));
+            set_BC(memory.read_cpu_word(read_pc_word()));
             break;
         case 83:   //LD (nn),DE
-            memory.write_word(read_pc_word(), reg_DE);
+            memory.write_cpu_word(read_pc_word(), reg_DE);
             break;
         case 91:   //LD DE,(nn)
-            reg_DE = memory.read_word(read_pc_word());
+            reg_DE = memory.read_cpu_word(read_pc_word());
             break;
         case 99:   //LD (nn),HL
-            memory.write_word(read_pc_word(), reg_HL);
+            memory.write_cpu_word(read_pc_word(), reg_HL);
             break;
         case 107:  //LD HL,(nn)
-            reg_HL = memory.read_word(read_pc_word());
+            reg_HL = memory.read_cpu_word(read_pc_word());
             break;
         case 115:  //LD (nn),SP
-            memory.write_word(read_pc_word(), reg_SP);
+            memory.write_cpu_word(read_pc_word(), reg_SP);
             break;
         case 123:  //LD SP,(nn)
-            reg_SP = memory.read_word(read_pc_word());
+            reg_SP = memory.read_cpu_word(read_pc_word());
             break;
         case 68:
         case 76:
@@ -133,7 +133,7 @@ void Z80::execute_ed() {
         case 117: // RETn
             debugger._ret = true;
             int_IFF1 = int_IFF2;
-            reg_PC = (memory.read_word(reg_SP));
+            reg_PC = (memory.read_cpu_word(reg_SP));
             reg_SP += 2;
             break;
         case 77:
@@ -144,7 +144,7 @@ void Z80::execute_ed() {
             //          copied to IFF1 for RETI - but in a real Z80 it does
             debugger._ret = true;
             int_IFF1 = int_IFF2;
-            reg_PC = (memory.read_word(reg_SP));
+            reg_PC = (memory.read_cpu_word(reg_SP));
             reg_SP += 2;
             break;
         case 70:
@@ -186,7 +186,7 @@ void Z80::execute_ed() {
             rld_a();
             break;
         case 160:  //LDI
-            memory.write_byte(reg_DE, memory.read_byte(reg_HL));
+            memory.write_cpu_byte(reg_DE, memory.read_cpu_byte(reg_HL));
             reg_DE++;
             reg_HL++;
             set_BC(static_cast<word>(get_BC() - 1));
@@ -197,14 +197,14 @@ void Z80::execute_ed() {
             break;
         case 161:  //CPI
             c = f_C;
-            cp_a(memory.read_byte(reg_HL));
+            cp_a(memory.read_cpu_byte(reg_HL));
             reg_HL++;
             set_BC(static_cast<word>(get_BC() - 1));
             f_PV = (get_BC() != 0);
             f_C = c;
             break;
         case 162:  //INI
-            memory.write_byte(reg_HL, block_in_handler(get_BC(), t_states));
+            memory.write_cpu_byte(reg_HL, block_in_handler(get_BC(), t_states));
             t_states = 0;
             b = decrement_byte(reg_B);
             reg_B = b;
@@ -219,7 +219,7 @@ void Z80::execute_ed() {
             f_N = true;
             break;
         case 168:  //LDD
-            memory.write_byte(reg_DE, memory.read_byte(reg_HL));
+            memory.write_cpu_byte(reg_DE, memory.read_cpu_byte(reg_HL));
             reg_DE--;
             reg_HL--;
             set_BC(static_cast<word>(get_BC() - 1));
@@ -230,14 +230,14 @@ void Z80::execute_ed() {
             break;
         case 169:  //CPD
             c = f_C;
-            cp_a(memory.read_byte(reg_HL));
+            cp_a(memory.read_cpu_byte(reg_HL));
             reg_HL--;
             set_BC(static_cast<word>(get_BC() - 1));
             f_PV = (get_BC() != 0);
             f_C = c;
             break;
         case 170:  //IND
-            memory.write_byte(reg_HL, block_in_handler(get_BC(), t_states));
+            memory.write_cpu_byte(reg_HL, block_in_handler(get_BC(), t_states));
             t_states = 0;
             b = decrement_byte(reg_B);
             reg_B = b;
@@ -252,8 +252,8 @@ void Z80::execute_ed() {
             f_N = true;
             break;
         case 176:  //LDIR
-            b = memory.read_byte(reg_HL);
-            memory.write_byte(reg_DE,b);
+            b = memory.read_cpu_byte(reg_HL);
+            memory.write_cpu_byte(reg_DE,b);
             reg_HL++;
             reg_DE++;
             set_BC(get_BC() - 1);
@@ -272,7 +272,7 @@ void Z80::execute_ed() {
             break;
         case 177:  //CPIR
             c = f_C;
-            b = memory.read_byte(reg_HL);
+            b = memory.read_cpu_byte(reg_HL);
             cp_a(b);
             reg_HL++;
             set_BC(static_cast<word>(get_BC() - 1));
@@ -288,7 +288,7 @@ void Z80::execute_ed() {
             }
             break;
         case 178:  //INIR
-            memory.write_byte(reg_HL, block_in_handler(get_BC(), t_states));
+            memory.write_cpu_byte(reg_HL, block_in_handler(get_BC(), t_states));
             t_states = 0;
             b = decrement_byte(reg_B);
             reg_B = b;
@@ -311,8 +311,8 @@ void Z80::execute_ed() {
             }
             break;
         case 184:  //LDDR
-            b = memory.read_byte(reg_HL);
-            memory.write_byte(reg_DE,b);
+            b = memory.read_cpu_byte(reg_HL);
+            memory.write_cpu_byte(reg_DE,b);
             reg_HL--;
             reg_DE--;
             set_BC(get_BC() - 1);
@@ -331,7 +331,7 @@ void Z80::execute_ed() {
             break;
         case 185:  //CPDR
             c = f_C;
-            b = memory.read_byte(reg_HL);
+            b = memory.read_cpu_byte(reg_HL);
             cp_a(b);
             reg_HL--;
             set_BC(static_cast<word>(get_BC() - 1));
@@ -346,7 +346,7 @@ void Z80::execute_ed() {
                 }
             break;
         case 186:  //INDR
-            memory.write_byte(reg_HL, block_in_handler(get_BC(), t_states));
+            memory.write_cpu_byte(reg_HL, block_in_handler(get_BC(), t_states));
             t_states = 0;
             b = decrement_byte(reg_B);
             reg_B = b;

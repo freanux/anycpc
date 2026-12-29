@@ -127,6 +127,10 @@ public:
                                                     CpcDebug::LogicalBreakpointOrder::Append);
     void debug_clear_resume_bypass();
     void debug_clear_logical_breakpoints(CpcDebug::Session session);
+    static constexpr std::size_t MaxWatchpoints = 64;
+    CpcDebug::Error debug_set_watchpoint(CpcDebug::Session session, CpcDebug::WatchpointType type,
+                                        CpcDebug::LogicalAddress address, std::size_t size, bool enabled);
+    void debug_clear_watchpoints(CpcDebug::Session session);
     std::optional<CpcDebug::StopEvent> debug_last_stop() const;
 
 protected:
@@ -227,7 +231,10 @@ private:
     void execute();
     InstructionResult execute_instruction();
     bool stop_at_breakpoint(bool before_fetch);
-    void report_debug_stop(CpcDebug::StopReason reason, std::optional<CpcDebug::Session> session = std::nullopt);
+    bool has_execution_breakpoints() const;
+    [[gnu::cold]] void check_instruction_stop();
+    void report_debug_stop(CpcDebug::StopReason reason, std::optional<CpcDebug::Session> session = std::nullopt,
+                           std::optional<CpcDebug::WatchpointHit> hit = std::nullopt);
     bool complete_frame();
     void wait_for_frame_audio();
     bool submit_frame_audio();

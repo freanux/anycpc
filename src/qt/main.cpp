@@ -40,7 +40,8 @@ int main(int argc, char *argv[]) {
 
     try {
         QApplication::setWindowIcon(QIcon::fromTheme(QStringLiteral("anycpc")));
-        MainWindow w(nullptr, gdb_port);
+        MainWindow w;
+        if (gdb_port) w.start_gdb_server(gdb_port);
         w.show();
         return QApplication::exec();
     } catch (const std::exception& error) {

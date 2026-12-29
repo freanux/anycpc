@@ -241,14 +241,15 @@ void CPC::pause() {
     report_debug_stop(CpcDebug::StopReason::Pause);
 }
 
-void CPC::report_debug_stop(CpcDebug::StopReason reason, std::optional<CpcDebug::Session> session) {
+void CPC::report_debug_stop(CpcDebug::StopReason reason, std::optional<CpcDebug::Session> session,
+                            std::optional<CpcDebug::WatchpointHit> hit) {
     Debugger::stepover = 0;
     Debugger::stepout = 0;
     execution_mode = ExecutionMode::Paused;
     const uint64_t sequence = last_debug_stop ? last_debug_stop->sequence + 1 : 1;
     last_debug_stop = CpcDebug::StopEvent{
         sequence, reason, reg_PC, get_t_state(),
-        {debug_bank(page_read[reg_PC >> 14]), static_cast<word>(reg_PC & BankAddressMask)}, session
+        {debug_bank(page_read[reg_PC >> 14]), static_cast<word>(reg_PC & BankAddressMask)}, session, hit
     };
     render(RenderModeDebugger);
     state_changed();
@@ -602,6 +603,35 @@ void CPC::debug_clear_logical_breakpoints(CpcDebug::Session session) {
     }
 }
 
+CpcDebug::Error CPC::debug_set_watchpoint(CpcDebug::Session session, CpcDebug::WatchpointType type,
+                                         CpcDebug::LogicalAddress address, std::size_t size, bool enabled) {
+    using CpcDebug::Error;
+    using CpcDebug::WatchpointType;
+    if (type != WatchpointType::Write && type != WatchpointType::Read && type != WatchpointType::Access) {
+        return Error::InvalidValue;
+    }
+    if (!size || !debug_range_fits(address.value, size, 0x10000)) return Error::InvalidRange;
+    const auto end = address.value + static_cast<uint32_t>(size);
+    const auto match = std::find_if(watchpoints.begin(), watchpoints.end(), [&](const WatchpointRange& range) {
+        return range.session == session && range.type == type && range.begin == address.value && range.end == end;
+    });
+    if (enabled && match == watchpoints.end()) {
+        if (watchpoints.size() == MaxWatchpoints) return Error::Capacity;
+        watchpoints.push_back({session, type, address.value, end});
+    } else if (!enabled && match != watchpoints.end()) {
+        watchpoints.erase(match);
+    }
+    update_watchpoint_access();
+    return Error::None;
+}
+
+void CPC::debug_clear_watchpoints(CpcDebug::Session session) {
+    watchpoints.erase(std::remove_if(watchpoints.begin(), watchpoints.end(),
+                                    [session](const auto& range) { return range.session == session; }),
+                      watchpoints.end());
+    update_watchpoint_access();
+}
+
 std::optional<CpcDebug::StopEvent> CPC::debug_last_stop() const {
     return last_debug_stop;
 }
@@ -614,6 +644,7 @@ DebuggerSnapshot CPC::create_debugger_snapshot(word disassembly_address, int dis
     static_cast<CpcDebug::CpuState&>(snapshot) = debug_cpu_state();
     snapshot.valid = true;
     snapshot.flags = static_cast<byte>(snapshot.af);
+    snapshot.stop = last_debug_stop;
     std::copy(std::begin(registers), std::end(registers),
               snapshot.crtc_registers.begin());
     snapshot.crtc_selected_register = CRTC::selected_register;
@@ -933,7 +964,7 @@ byte CPC::block_out_handler(int elapsed_t_states) {
     // On the UM6845R, a block OUT to R0 can reach the total comparator
     // before the preceding character hands over to C0=0 (ACCC §13.3).
     update_states(elapsed_t_states - 4);
-    const byte value = Memory::read_byte(reg_HL);
+    const byte value = Memory::read_cpu_byte(reg_HL);
     CRTC::write_timed_register(0, value, CRTC::EarlyVideoWriteDot);
     update_states(4);
     t_states = 4;
@@ -1159,9 +1190,32 @@ bool CPC::stop_at_breakpoint(bool before_fetch) {
     return false;
 }
 
+bool CPC::has_execution_breakpoints() const {
+    return (debug_points & ~WatchFlags) || !logical_breakpoints.empty();
+}
+
+void CPC::check_instruction_stop() {
+    using CpcDebug::StopReason;
+    if (data_hit) {
+        const auto hit = *data_hit;
+        data_hit.reset();
+        report_debug_stop(StopReason::Watchpoint, hit.session, CpcDebug::WatchpointHit{
+            hit.type, hit.access, hit.address, {debug_bank(hit.bank), static_cast<word>(hit.address & BankAddressMask)}
+        });
+    } else if (execution_mode == ExecutionMode::StepInto) {
+        report_debug_stop(StopReason::StepInto);
+    } else if (execution_mode == ExecutionMode::StepOver && step_over_completed()) {
+        report_debug_stop(StopReason::StepOver);
+    } else if (execution_mode == ExecutionMode::StepOut && step_out_completed()) {
+        report_debug_stop(StopReason::StepOut);
+    } else if (has_execution_breakpoints()) {
+        stop_at_breakpoint(false);
+    }
+}
+
 inline CPC::InstructionResult CPC::execute_instruction() {
-    const bool check_breakpoints = physical_breakpoints || !logical_breakpoints.empty();
-    if (check_breakpoints && stop_at_breakpoint(true)) {
+    const bool check_debug_points = debug_points || !logical_breakpoints.empty();
+    if (check_debug_points && has_execution_breakpoints() && stop_at_breakpoint(true)) {
         return InstructionResult::BreakpointBeforeFetch;
     }
     Z80::execute();
@@ -1171,16 +1225,9 @@ inline CPC::InstructionResult CPC::execute_instruction() {
     }
 
     const bool audio_ready = !frame_completed || complete_frame();
-    // Honor a completed step or breakpoint before handling queued commands.
-    using CpcDebug::StopReason;
-    if (execution_mode == ExecutionMode::StepInto) {
-        report_debug_stop(StopReason::StepInto);
-    } else if (execution_mode == ExecutionMode::StepOver && step_over_completed()) {
-        report_debug_stop(StopReason::StepOver);
-    } else if (execution_mode == ExecutionMode::StepOut && step_out_completed()) {
-        report_debug_stop(StopReason::StepOut);
-    } else if (check_breakpoints) {
-        stop_at_breakpoint(false);
+    // Check the confirmed boundary before handling audio wait or queued commands.
+    if (check_debug_points || execution_mode != ExecutionMode::Running) {
+        check_instruction_stop();
     }
     return audio_ready ? InstructionResult::Executed : InstructionResult::AudioPending;
 }

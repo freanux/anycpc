@@ -13,8 +13,8 @@ constexpr int CloseTimeoutMs = 5000;
 
 } // namespace
 
-TcpServer::TcpServer(uint16_t port, Callbacks callbacks)
-    : callbacks(std::move(callbacks)) {
+TcpServer::TcpServer(uint16_t port, Callbacks callbacks, uint64_t last_session_id)
+    : callbacks(std::move(callbacks)), session_id(last_session_id) {
     listener.setMaxPendingConnections(1);
     connect(&listener, &QTcpServer::newConnection, this, &TcpServer::accept_connections);
     close_timeout.setSingleShot(true);

@@ -17,7 +17,7 @@ void Z80::execute_indexed(word& index_register) {
         debugger.set_walkpoint(reg_PC);
 
         refresh_counter++;
-        opcode = memory.read_byte(reg_PC++);
+        opcode = fetch_opcode();
         t_states += indexed_opcode_t_states.entries[opcode];
 
         if (opcode == 221) {
@@ -88,28 +88,28 @@ void Z80::execute_indexed(word& index_register) {
             index_register_value = add_16(index_register_value, reg_SP);
             break;
         case 2:  //LD (BC),A
-            memory.write_byte(get_BC(), reg_A);
+            memory.write_cpu_byte(get_BC(), reg_A);
             break;
         case 10: //LD A,(BC)
-            reg_A = memory.read_byte(get_BC());
+            reg_A = memory.read_cpu_byte(get_BC());
             break;
         case 18: //LD (DE),A
-            memory.write_byte(reg_DE, reg_A);
+            memory.write_cpu_byte(reg_DE, reg_A);
             break;
         case 26: //LD A,(DE)
-            reg_A = memory.read_byte(reg_DE);
+            reg_A = memory.read_cpu_byte(reg_DE);
             break;
         case 34: //LD (nn),IX
-            memory.write_word(read_pc_word(), index_register_value);
+            memory.write_cpu_word(read_pc_word(), index_register_value);
             break;
         case 42: //LD IX,(nn)
-            index_register_value = memory.read_word(read_pc_word());
+            index_register_value = memory.read_cpu_word(read_pc_word());
             break;
         case 50: //LD (nn),A
-            memory.write_byte(read_pc_word(), reg_A);
+            memory.write_cpu_byte(read_pc_word(), reg_A);
             break;
         case 58: //LD A,(nn)
-            reg_A = memory.read_byte(read_pc_word());
+            reg_A = memory.read_cpu_byte(read_pc_word());
             break;
         case 3:  //INC BC
             set_BC(static_cast<word>(get_BC() + 1));
@@ -163,7 +163,7 @@ void Z80::execute_indexed(word& index_register) {
             break;
         case 52: //INC (IX+d)
             temporary = read_indexed_address();
-            memory.write_byte(temporary, inc_8(memory.read_byte(temporary)));
+            memory.write_cpu_byte(temporary, inc_8(memory.read_cpu_byte(temporary)));
             break;
         case 60: //INC A
             reg_A = inc_8(reg_A);
@@ -188,17 +188,17 @@ void Z80::execute_indexed(word& index_register) {
             break;
         case 53: //DEC (IX+d)
             temporary = read_indexed_address();
-            memory.write_byte(temporary, dec_8(memory.read_byte(temporary)));
+            memory.write_cpu_byte(temporary, dec_8(memory.read_cpu_byte(temporary)));
             break;
         case 61: //DEC A
             reg_A = dec_8(reg_A);
             break;
         case 6 : //LD B,n
-            reg_B = memory.read_byte(reg_PC);
+            reg_B = peek_pc_byte();
             reg_PC++;
             break;
         case 14: //LD C,n
-            reg_C = memory.read_byte(reg_PC);
+            reg_C = peek_pc_byte();
             reg_PC++;
             break;
         case 22: //LD D,n
@@ -215,10 +215,10 @@ void Z80::execute_indexed(word& index_register) {
             break;
         case 54: //LD (IX+d),n
             temporary = read_indexed_address();
-            memory.write_byte(temporary, read_pc_byte());
+            memory.write_cpu_byte(temporary, read_pc_byte());
             break;
         case 62: //LD A,n
-            reg_A = memory.read_byte(reg_PC);
+            reg_A = peek_pc_byte();
             reg_PC++;
             break;
         case 7 : //LCA
@@ -271,7 +271,7 @@ void Z80::execute_indexed(word& index_register) {
             reg_B = low_byte(index_register_value);
             break;
         case 70: //LD B,(IX+d)
-            reg_B = memory.read_byte(read_indexed_address());
+            reg_B = memory.read_cpu_byte(read_indexed_address());
             break;
         case 71: //LD B,A
             reg_B = reg_A;
@@ -294,7 +294,7 @@ void Z80::execute_indexed(word& index_register) {
             reg_C = low_byte(index_register_value);
             break;
         case 78: //LD C,(IX+d)
-            reg_C = memory.read_byte(read_indexed_address());
+            reg_C = memory.read_cpu_byte(read_indexed_address());
             break;
         case 79: //LD C,A
             reg_C = reg_A;
@@ -317,7 +317,7 @@ void Z80::execute_indexed(word& index_register) {
             set_D(low_byte(index_register_value));
             break;
         case 86: //LD D,(IX+d)
-            set_D(memory.read_byte(read_indexed_address()));
+            set_D(memory.read_cpu_byte(read_indexed_address()));
             break;
         case 87: //LD D,A
             set_D(reg_A);
@@ -340,7 +340,7 @@ void Z80::execute_indexed(word& index_register) {
             set_E(low_byte(index_register_value));
             break;
         case 94: //LD E,(IX+d)
-            set_E(memory.read_byte(read_indexed_address()));
+            set_E(memory.read_cpu_byte(read_indexed_address()));
             break;
         case 95: //LD E,A
             set_E(reg_A);
@@ -363,7 +363,7 @@ void Z80::execute_indexed(word& index_register) {
             set_index_high_byte(low_byte(index_register_value));
             break;
         case 102:  //LD H,(IX+d)
-            set_H(memory.read_byte(read_indexed_address()));
+            set_H(memory.read_cpu_byte(read_indexed_address()));
             break;
         case 103:  //LD IXH,A
             set_index_high_byte(reg_A);
@@ -386,35 +386,35 @@ void Z80::execute_indexed(word& index_register) {
         case 109:  //LD IXL,IXL
             break;
         case 110:  //LD L,(IX+d)
-            set_L(memory.read_byte(read_indexed_address()));
+            set_L(memory.read_cpu_byte(read_indexed_address()));
             break;
         case 111:  //LD IXL,A
             set_index_low_byte(reg_A);
             break;
         case 112:  //LD (IX+d),B
-            memory.write_byte(read_indexed_address(), reg_B);
+            memory.write_cpu_byte(read_indexed_address(), reg_B);
             break;
         case 113:  //LD (IX+d),C
-            memory.write_byte(read_indexed_address(), reg_C);
+            memory.write_cpu_byte(read_indexed_address(), reg_C);
             break;
         case 114:  //LD (IX+d),D
-            memory.write_byte(read_indexed_address(), high_byte(reg_DE));
+            memory.write_cpu_byte(read_indexed_address(), high_byte(reg_DE));
             break;
         case 115:  //LD (IX+d),E
-            memory.write_byte(read_indexed_address(), low_byte(reg_DE));
+            memory.write_cpu_byte(read_indexed_address(), low_byte(reg_DE));
             break;
         case 116:  //LD (IX+d),H
-            memory.write_byte(read_indexed_address(), high_byte(reg_HL));
+            memory.write_cpu_byte(read_indexed_address(), high_byte(reg_HL));
             break;
         case 117:  //LD (IX+d),L
-            memory.write_byte(read_indexed_address(), low_byte(reg_HL));
+            memory.write_cpu_byte(read_indexed_address(), low_byte(reg_HL));
             break;
         case 118:  //HALT
             halted = true;
             reg_PC--;
             break;
         case 119:  //LD (IX+d),A
-            memory.write_byte(read_indexed_address(), reg_A);
+            memory.write_cpu_byte(read_indexed_address(), reg_A);
             break;
         case 120:  //LD A,B
             reg_A = reg_B;
@@ -435,7 +435,7 @@ void Z80::execute_indexed(word& index_register) {
             reg_A = low_byte(index_register_value);
             break;
         case 126:  //LD A,(IX+d)
-            reg_A = memory.read_byte(read_indexed_address());
+            reg_A = memory.read_cpu_byte(read_indexed_address());
             break;
         case 127:  //LD A,A
             break;
@@ -458,7 +458,7 @@ void Z80::execute_indexed(word& index_register) {
             add_a(low_byte(index_register_value));
             break;
         case 134:  //ADD A,(IX+d)
-            add_a(memory.read_byte(read_indexed_address()));
+            add_a(memory.read_cpu_byte(read_indexed_address()));
             break;
         case 135:  //ADD A,A
             add_a(reg_A);
@@ -482,7 +482,7 @@ void Z80::execute_indexed(word& index_register) {
             adc_a(low_byte(index_register_value));
             break;
         case 142:  //ADC A,(IX+d)
-            adc_a(memory.read_byte(read_indexed_address()));
+            adc_a(memory.read_cpu_byte(read_indexed_address()));
             break;
         case 143:  //ADC A,A
             adc_a(reg_A);
@@ -506,7 +506,7 @@ void Z80::execute_indexed(word& index_register) {
             sub_a(low_byte(index_register_value));
             break;
         case 150:  //SUB (IX+d)
-            sub_a(memory.read_byte(read_indexed_address()));
+            sub_a(memory.read_cpu_byte(read_indexed_address()));
             break;
         case 151:  //SUB A
             sub_a(reg_A);
@@ -530,7 +530,7 @@ void Z80::execute_indexed(word& index_register) {
             sbc_a(low_byte(index_register_value));
             break;
         case 158:  //SBC A,(IX+d)
-            sbc_a(memory.read_byte(read_indexed_address()));
+            sbc_a(memory.read_cpu_byte(read_indexed_address()));
             break;
         case 159:  //SBC A,A
             sbc_a(reg_A);
@@ -554,7 +554,7 @@ void Z80::execute_indexed(word& index_register) {
             and_a(low_byte(index_register_value));
             break;
         case 166:  //AND (IX+d)
-            and_a(memory.read_byte(read_indexed_address()));
+            and_a(memory.read_cpu_byte(read_indexed_address()));
             break;
         case 167:  //AND A
             and_a(reg_A);
@@ -578,7 +578,7 @@ void Z80::execute_indexed(word& index_register) {
             xor_a(low_byte(index_register_value));
             break;
         case 174:  //XOR (IX+d)
-            xor_a(memory.read_byte(read_indexed_address()));
+            xor_a(memory.read_cpu_byte(read_indexed_address()));
             break;
         case 175:  //XOR A
             reg_A = 0;
@@ -610,7 +610,7 @@ void Z80::execute_indexed(word& index_register) {
             or_a(low_byte(index_register_value));
             break;
         case 182:  //OR (IX+d)
-            or_a(memory.read_byte(read_indexed_address()));
+            or_a(memory.read_cpu_byte(read_indexed_address()));
             break;
         case 183:  //OR A
             or_a(reg_A);
@@ -634,7 +634,7 @@ void Z80::execute_indexed(word& index_register) {
             cp_a(low_byte(index_register_value));
             break;
         case 190:  //CP (IX+d)
-            cp_a(memory.read_byte(read_indexed_address()));
+            cp_a(memory.read_cpu_byte(read_indexed_address()));
             break;
         case 191:  //CP A
             cp_a(reg_A);
@@ -670,14 +670,14 @@ void Z80::execute_indexed(word& index_register) {
             return_from_call();
             break;
         case 209:  //POP DE
-            reg_DE = memory.read_word(reg_SP);
+            reg_DE = memory.read_cpu_word(reg_SP);
             reg_SP += 2;
             break;
         case 217:  //EXX
             exx();
             break;
         case 225:  //POP IX
-            index_register_value = memory.read_word(reg_SP);
+            index_register_value = memory.read_cpu_word(reg_SP);
             reg_SP += 2;
             break;
         case 233:  //JP IX
@@ -749,11 +749,11 @@ void Z80::execute_indexed(word& index_register) {
             break;
         case 195:  //JP nn
             debugger._jpjr = true;
-            reg_PC = memory.read_word(reg_PC);
+            reg_PC = peek_pc_word();
             break;
         case 203:  // Indexed CB displacement and opcode are both non-M1 reads.
             temporary = read_indexed_address();
-            cb_opcode = read_pc_byte();
+            cb_opcode = fetch_opcode();
             execute_indexed_cb(cb_opcode, temporary);
             break;
         case 211:  //OUT (n),A
@@ -768,8 +768,8 @@ void Z80::execute_indexed(word& index_register) {
             break;
         case 227:  //EX (SP),IX
             temporary = index_register_value;
-            index_register_value = memory.read_word(reg_SP);
-            memory.write_word(reg_SP, temporary);
+            index_register_value = memory.read_cpu_word(reg_SP);
+            memory.write_cpu_word(reg_SP, temporary);
             irq_timing_adjustment = 1;
             break;
         case 235:  //EX DE,HL
@@ -813,25 +813,25 @@ void Z80::execute_indexed(word& index_register) {
             break;
         case 197:  //PUSH BC
             reg_SP -= 2;
-            memory.write_word(reg_SP,get_BC());
+            memory.write_cpu_word(reg_SP,get_BC());
             break;
         case 205:  //CALL nn
             call_absolute();
             break;
         case 213:  //PUSH DE
             reg_SP -= 2;
-            memory.write_word(reg_SP, reg_DE);
+            memory.write_cpu_word(reg_SP, reg_DE);
             break;
         case 229:  //PUSH IX
             reg_SP -= 2;
-            memory.write_word(reg_SP, index_register_value);
+            memory.write_cpu_word(reg_SP, index_register_value);
             break;
         case 237:  //prefix ED
             execute_ed();
             break;
         case 245:  //PUSH AF
             reg_SP -= 2;
-            memory.write_word(reg_SP, (reg_A << 8) | get_F());
+            memory.write_cpu_word(reg_SP, (reg_A << 8) | get_F());
             break;
         case 198:  //ADD A,n
             add_a(read_pc_byte());

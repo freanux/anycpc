@@ -2,7 +2,7 @@
 
 void Z80::execute_cb() {
     refresh_counter++;
-    const byte opcode = memory.read_byte(reg_PC++);
+    const byte opcode = fetch_opcode();
     t_states += cb_opcode_t_states.entries[opcode];
 
     switch (opcode) {
@@ -25,7 +25,7 @@ void Z80::execute_cb() {
             set_L(rlc(low_byte(reg_HL)));
             break;
         case 6:  //RLC (HL)
-            memory.write_byte(reg_HL, rlc(memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, rlc(memory.read_cpu_byte(reg_HL)));
             break;
         case 7:  //RLC A
             reg_A = rlc(reg_A);
@@ -49,7 +49,7 @@ void Z80::execute_cb() {
             set_L(rrc(low_byte(reg_HL)));
             break;
         case 14: //RRC (HL)
-            memory.write_byte(reg_HL, rrc(memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, rrc(memory.read_cpu_byte(reg_HL)));
             break;
         case 15: //RRC A
             reg_A = rrc(reg_A);
@@ -73,7 +73,7 @@ void Z80::execute_cb() {
             set_L(rl(low_byte(reg_HL)));
             break;
         case 22: //RL (HL)
-            memory.write_byte(reg_HL, rl(memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, rl(memory.read_cpu_byte(reg_HL)));
             break;
         case 23: //RL A
             reg_A = rl(reg_A);
@@ -97,7 +97,7 @@ void Z80::execute_cb() {
             set_L(rr(low_byte(reg_HL)));
             break;
         case 30: //RR (HL)
-            memory.write_byte(reg_HL, rr(memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, rr(memory.read_cpu_byte(reg_HL)));
             break;
         case 31: //RR A
             reg_A = rr(reg_A);
@@ -121,7 +121,7 @@ void Z80::execute_cb() {
             set_L(sla(low_byte(reg_HL)));
             break;
         case 38: //SLA (HL)
-            memory.write_byte(reg_HL, sla(memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, sla(memory.read_cpu_byte(reg_HL)));
             break;
         case 39: //SLA A
             reg_A = sla(reg_A);
@@ -145,7 +145,7 @@ void Z80::execute_cb() {
             set_L(sra(low_byte(reg_HL)));
             break;
         case 46: //SRA (HL)
-            memory.write_byte(reg_HL, sra(memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, sra(memory.read_cpu_byte(reg_HL)));
             break;
         case 47: //SRA A
             reg_A = sra(reg_A);
@@ -169,7 +169,7 @@ void Z80::execute_cb() {
             set_L(sll(low_byte(reg_HL)));
             break;
         case 54: //SLL (HL)
-            memory.write_byte(reg_HL, sll(memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, sll(memory.read_cpu_byte(reg_HL)));
             break;
         case 55: //SLL A
             reg_A = sll(reg_A);
@@ -193,7 +193,7 @@ void Z80::execute_cb() {
             set_L(srl(low_byte(reg_HL)));
             break;
         case 62: //SRL (HL)
-            memory.write_byte(reg_HL, srl(memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, srl(memory.read_cpu_byte(reg_HL)));
             break;
         case 63: //SRL A
             reg_A = srl(reg_A);
@@ -217,7 +217,7 @@ void Z80::execute_cb() {
             bit(1, low_byte(reg_HL));
             break;
         case 70: //BIT 0,(HL)
-            bit(1, memory.read_byte(reg_HL));
+            bit(1, memory.read_cpu_byte(reg_HL));
             break;
         case 71: //BIT 0,A
             bit(1, reg_A);
@@ -241,7 +241,7 @@ void Z80::execute_cb() {
             bit(2, low_byte(reg_HL));
             break;
         case 78: //BIT 1,(HL)
-            bit(2, memory.read_byte(reg_HL));
+            bit(2, memory.read_cpu_byte(reg_HL));
             break;
         case 79: //BIT 1,A
             bit(2, reg_A);
@@ -265,7 +265,7 @@ void Z80::execute_cb() {
             bit(4, low_byte(reg_HL));
             break;
         case 86: //BIT 2,(HL)
-            bit(4, memory.read_byte(reg_HL));
+            bit(4, memory.read_cpu_byte(reg_HL));
             break;
         case 87: //BIT 2,A
             bit(4, reg_A);
@@ -289,7 +289,7 @@ void Z80::execute_cb() {
             bit(8, low_byte(reg_HL));
             break;
         case 94: //BIT 3,(HL)
-            bit(8, memory.read_byte(reg_HL));
+            bit(8, memory.read_cpu_byte(reg_HL));
             break;
         case 95: //BIT 3,A
             bit(8, reg_A);
@@ -313,7 +313,7 @@ void Z80::execute_cb() {
             bit(0x10, low_byte(reg_HL));
             break;
         case 102:  //BIT 4,(HL)
-            bit(0x10, memory.read_byte(reg_HL));
+            bit(0x10, memory.read_cpu_byte(reg_HL));
             break;
         case 103:  //BIT 4,A
             bit(0x10, reg_A);
@@ -337,7 +337,7 @@ void Z80::execute_cb() {
             bit(0x20, low_byte(reg_HL));
             break;
         case 110:  //BIT 5,(HL)
-            bit(0x20, memory.read_byte(reg_HL));
+            bit(0x20, memory.read_cpu_byte(reg_HL));
             break;
         case 111:  //BIT 5,A
             bit(0x20, reg_A);
@@ -361,7 +361,7 @@ void Z80::execute_cb() {
             bit(0x40, low_byte(reg_HL));
             break;
         case 118:  //BIT 6,(HL)
-            bit(0x40, memory.read_byte(reg_HL));
+            bit(0x40, memory.read_cpu_byte(reg_HL));
             break;
         case 119:  //BIT 6,A
             bit(0x40, reg_A);
@@ -385,7 +385,7 @@ void Z80::execute_cb() {
             bit(0x80, low_byte(reg_HL));
             break;
         case 126:  //BIT 7,(HL)
-            bit(0x80, memory.read_byte(reg_HL));
+            bit(0x80, memory.read_cpu_byte(reg_HL));
             break;
         case 127:  //BIT 7,A
             bit(0x80, reg_A);
@@ -409,7 +409,7 @@ void Z80::execute_cb() {
             set_L(bit_res(1, low_byte(reg_HL)));
             break;
         case 134:  //RES 0,(HL)
-            memory.write_byte(reg_HL, bit_res(0x1, memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, bit_res(0x1, memory.read_cpu_byte(reg_HL)));
             break;
         case 135:  //RES 0,A
             reg_A = bit_res(1, reg_A);
@@ -433,7 +433,7 @@ void Z80::execute_cb() {
             set_L(bit_res(2, low_byte(reg_HL)));
             break;
         case 142:  //RES 1,(HL)
-            memory.write_byte(reg_HL, bit_res(2, memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, bit_res(2, memory.read_cpu_byte(reg_HL)));
             break;
         case 143:  //RES 1,A
             reg_A = bit_res(2, reg_A);
@@ -457,7 +457,7 @@ void Z80::execute_cb() {
             set_L(bit_res(4, low_byte(reg_HL)));
             break;
         case 150:  //RES 2,(HL)
-            memory.write_byte(reg_HL, bit_res(4, memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, bit_res(4, memory.read_cpu_byte(reg_HL)));
             break;
         case 151:  //RES 2,A
             reg_A = bit_res(4, reg_A);
@@ -481,7 +481,7 @@ void Z80::execute_cb() {
             set_L(bit_res(8, low_byte(reg_HL)));
             break;
         case 158:  //RES 3,(HL)
-            memory.write_byte(reg_HL, bit_res(8, memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, bit_res(8, memory.read_cpu_byte(reg_HL)));
             break;
         case 159:  //RES 3,A
             reg_A = bit_res(8, reg_A);
@@ -505,7 +505,7 @@ void Z80::execute_cb() {
             set_L(bit_res(0x10, low_byte(reg_HL)));
             break;
         case 166:  //RES 4,(HL)
-            memory.write_byte(reg_HL, bit_res(0x10, memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, bit_res(0x10, memory.read_cpu_byte(reg_HL)));
             break;
         case 167:  //RES 4,A
             reg_A = bit_res(0x10, reg_A);
@@ -529,7 +529,7 @@ void Z80::execute_cb() {
             set_L(bit_res(0x20, low_byte(reg_HL)));
             break;
         case 174:  //RES 5,(HL)
-            memory.write_byte(reg_HL, bit_res(0x20, memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, bit_res(0x20, memory.read_cpu_byte(reg_HL)));
             break;
         case 175:  //RES 5,A
             reg_A = bit_res(0x20, reg_A);
@@ -553,7 +553,7 @@ void Z80::execute_cb() {
             set_L(bit_res(0x40, low_byte(reg_HL)));
             break;
         case 182:  //RES 6,(HL)
-            memory.write_byte(reg_HL, bit_res(0x40, memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, bit_res(0x40, memory.read_cpu_byte(reg_HL)));
             break;
         case 183:  //RES 6,A
             reg_A = bit_res(0x40, reg_A);
@@ -577,7 +577,7 @@ void Z80::execute_cb() {
             set_L(bit_res(0x80, low_byte(reg_HL)));
             break;
         case 190:  //RES 7,(HL)
-            memory.write_byte(reg_HL, bit_res(0x80, memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, bit_res(0x80, memory.read_cpu_byte(reg_HL)));
             break;
         case 191:  //RES 7,A
             reg_A = bit_res(0x80, reg_A);
@@ -601,7 +601,7 @@ void Z80::execute_cb() {
             set_L(bit_set(1, low_byte(reg_HL)));
             break;
         case 198:  //SET 0,(HL)
-            memory.write_byte(reg_HL, bit_set(1, memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, bit_set(1, memory.read_cpu_byte(reg_HL)));
             break;
         case 199:  //SET 0,A
             reg_A = bit_set(1, reg_A);
@@ -625,7 +625,7 @@ void Z80::execute_cb() {
             set_L(bit_set(2, low_byte(reg_HL)));
             break;
         case 206:  //SET 1,(HL)
-            memory.write_byte(reg_HL, bit_set(2, memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, bit_set(2, memory.read_cpu_byte(reg_HL)));
             break;
         case 207:  //SET 1,A
             reg_A = bit_set(2, reg_A);
@@ -649,7 +649,7 @@ void Z80::execute_cb() {
             set_L(bit_set(4, low_byte(reg_HL)));
             break;
         case 214:  //SET 2,(HL)
-            memory.write_byte(reg_HL, bit_set(0x4, memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, bit_set(0x4, memory.read_cpu_byte(reg_HL)));
             break;
         case 215:  //SET 2,A
             reg_A = bit_set(4, reg_A);
@@ -673,7 +673,7 @@ void Z80::execute_cb() {
             set_L(bit_set(8, low_byte(reg_HL)));
             break;
         case 222:  //SET 3,(HL)
-            memory.write_byte(reg_HL, bit_set(0x8, memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, bit_set(0x8, memory.read_cpu_byte(reg_HL)));
             break;
         case 223:  //SET 3,A
             reg_A = bit_set(8, reg_A);
@@ -697,7 +697,7 @@ void Z80::execute_cb() {
             set_L(bit_set(0x10, low_byte(reg_HL)));
             break;
         case 230:  //SET 4,(HL)
-            memory.write_byte(reg_HL, bit_set(0x10, memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, bit_set(0x10, memory.read_cpu_byte(reg_HL)));
             break;
         case 231:  //SET 4,A
             reg_A = bit_set(0x10, reg_A);
@@ -721,7 +721,7 @@ void Z80::execute_cb() {
             set_L(bit_set(0x20, low_byte(reg_HL)));
             break;
         case 238:  //SET 5,(HL)
-            memory.write_byte(reg_HL, bit_set(0x20, memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, bit_set(0x20, memory.read_cpu_byte(reg_HL)));
             break;
         case 239:  //SET 5,A
             reg_A = bit_set(0x20, reg_A);
@@ -745,7 +745,7 @@ void Z80::execute_cb() {
             set_L(bit_set(0x40, low_byte(reg_HL)));
             break;
         case 246:  //SET 6,(HL)
-            memory.write_byte(reg_HL, bit_set(0x40, memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, bit_set(0x40, memory.read_cpu_byte(reg_HL)));
             break;
         case 247:  //SET 6,A
             reg_A = bit_set(0x40, reg_A);
@@ -769,7 +769,7 @@ void Z80::execute_cb() {
             set_L(bit_set(0x80, low_byte(reg_HL)));
             break;
         case 254:  //SET 7,(HL)
-            memory.write_byte(reg_HL, bit_set(0x80, memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, bit_set(0x80, memory.read_cpu_byte(reg_HL)));
             break;
         case 255:  //SET 7,A
             reg_A = bit_set(0x80, reg_A);

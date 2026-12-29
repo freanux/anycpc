@@ -51,6 +51,20 @@ ApplicationSettings::ApplicationSettings()
     qInfo() << "Configuration:" << settings.fileName();
 }
 
+uint16_t ApplicationSettings::gdb_port() const
+{
+    constexpr uint16_t default_port = 9000;
+    bool valid;
+    const auto port = settings.value(QStringLiteral("gdb/port"), default_port).toUInt(&valid);
+    return valid && port >= 1 && port <= 65535 ? static_cast<uint16_t>(port) : default_port;
+}
+
+void ApplicationSettings::set_gdb_port(uint16_t port)
+{
+    settings.setValue(QStringLiteral("gdb/port"), port);
+    settings.sync();
+}
+
 QString ApplicationSettings::configuration_file_path()
 {
     const QString directory =

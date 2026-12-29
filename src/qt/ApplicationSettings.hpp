@@ -77,6 +77,8 @@ public:
         const DebuggerDisassemblySettings& debugger_settings);
     QString breakpoint_directory() const;
     void set_breakpoint_directory(const QString& directory);
+    uint16_t gdb_port() const;
+    void set_gdb_port(uint16_t port);
 
     bool resizable_window() const;
     void set_resizable_window(bool enabled);

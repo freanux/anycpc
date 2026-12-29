@@ -40,11 +40,13 @@
 #include <QIcon>
 #include <QInputDialog>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QProxyStyle>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSize>
+#include <QSpinBox>
 #include <QStatusBar>
 #include <QStyle>
 #include <QTimer>
@@ -84,13 +86,8 @@ public:
 
 }
 
-MainWindow::MainWindow(QWidget *parent, uint16_t gdb_port)
+MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
-    , gdb_server(gdb_port ? std::make_unique<GdbRsp::TcpServer>(gdb_port, GdbRsp::TcpServer::Callbacks{
-          [this](uint64_t id) { emulation_thread->attach_gdb(id); },
-          [this](uint64_t id, GdbRsp::Request request) { emulation_thread->request_gdb(id, std::move(request)); },
-          [this](uint64_t id) { emulation_thread->disconnect_gdb(id); }
-      }) : nullptr)
     , ui(new Ui::MainWindow)
     , frame_exchange(CRTC::VideoWidth, CRTC::VideoHeight)
     , display_window(new CpcDisplayWindow(input_queue))
@@ -99,6 +96,7 @@ MainWindow::MainWindow(QWidget *parent, uint16_t gdb_port)
     , display_container(nullptr)
     , emulation_thread(nullptr)
     , debugger_window(new DebuggerWindow(emulation_command_queue, this))
+    , gdb_port(settings.gdb_port())
     , selected_model(settings.model_type())
     , selected_crtc_type(settings.crtc_type())
     , configuration_restored(false)
@@ -126,20 +124,7 @@ MainWindow::MainWindow(QWidget *parent, uint16_t gdb_port)
 
     emulation_thread = new EmulationThread(input_queue, frame_exchange,
                                            emulation_command_queue, selected_crtc_type, this);
-    if (gdb_server) {
-        gdb_server->pause_accepting();
-        connect(emulation_thread, &EmulationThread::gdb_event, gdb_server.get(),
-                [server = gdb_server.get()](uint64_t id, const GdbRsp::Event& event) {
-                    if (const auto* result = std::get_if<GdbRsp::Result>(&event)) server->complete(id, *result);
-                    else if (const auto* stop = std::get_if<GdbRsp::Stop>(&event)) server->stopped(id, *stop);
-                    else server->attached(id);
-                }, Qt::QueuedConnection);
-        connect(emulation_thread, &QThread::finished, this, [this] {
-            gdb_server->shutdown();
-            gdb_status->hide();
-            gdb_status_separator->hide();
-        });
-    }
+    connect(emulation_thread, &QThread::finished, this, &MainWindow::stop_gdb_server);
     connect(emulation_thread, &EmulationThread::frame_ready,
             display_renderer, &CpcDisplayRenderer::schedule_frame,
             Qt::QueuedConnection);
@@ -257,7 +242,7 @@ MainWindow::MainWindow(QWidget *parent, uint16_t gdb_port)
 MainWindow::~MainWindow()
 {
     qApp->removeEventFilter(this);
-    if (gdb_server) gdb_server->shutdown();
+    stop_gdb_server();
 
     if (emulation_thread->isRunning()) {
         emulation_command_queue.push(EmulationCommand::Shutdown);
@@ -274,6 +259,85 @@ MainWindow::~MainWindow()
     emulation_thread = nullptr;
 
     delete ui;
+}
+
+void MainWindow::start_gdb_server(uint16_t port)
+{
+    if (gdb_server) return;
+
+    // Late replies from an old connection must never match a restarted listener.
+    gdb_server = std::make_unique<GdbRsp::TcpServer>(port, GdbRsp::TcpServer::Callbacks{
+        [this](uint64_t id) {
+            last_gdb_session_id = id;
+            emulation_thread->attach_gdb(id);
+        },
+        [this](uint64_t id, GdbRsp::Request request) { emulation_thread->request_gdb(id, std::move(request)); },
+        [this](uint64_t id) { emulation_thread->disconnect_gdb(id); }
+    }, last_gdb_session_id);
+    if (!emulation_thread->isRunning()) gdb_server->pause_accepting();
+    connect(emulation_thread, &EmulationThread::gdb_event, gdb_server.get(),
+            [server = gdb_server.get()](uint64_t id, const GdbRsp::Event& event) {
+                if (const auto* result = std::get_if<GdbRsp::Result>(&event)) server->complete(id, *result);
+                else if (const auto* stop = std::get_if<GdbRsp::Stop>(&event)) server->stopped(id, *stop);
+                else server->attached(id);
+            }, Qt::QueuedConnection);
+
+    gdb_port = port;
+    gdb_status->setText(tr("GDB listening"));
+    gdb_status->setStyleSheet(QStringLiteral("color: #767676;"));
+    gdb_status->setToolTip(QStringLiteral("%1:%2").arg(gdb_server->address().toString()).arg(gdb_server->port()));
+    update_gdb_server_actions();
+}
+
+void MainWindow::stop_gdb_server()
+{
+    gdb_server.reset();
+    update_gdb_server_actions();
+}
+
+void MainWindow::update_gdb_server_actions()
+{
+    const bool running = bool(gdb_server);
+    actions.gdb_start->setEnabled(!running);
+    actions.gdb_stop->setEnabled(running);
+    gdb_status->setVisible(running);
+    gdb_status_separator->setVisible(running);
+}
+
+void MainWindow::open_gdb_start_dialog()
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Start GDB Server"));
+
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *form = new QFormLayout;
+    auto *port = new QSpinBox(&dialog);
+    port->setRange(1, 65535);
+    port->setValue(gdb_port);
+    form->addRow(tr("Port:"), port);
+    layout->addLayout(form);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, &dialog);
+    auto *start = buttons->addButton(tr("Start"), QDialogButtonBox::AcceptRole);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(port->findChild<QLineEdit *>(), &QLineEdit::textChanged, &dialog, [port, start] {
+        start->setEnabled(port->hasAcceptableInput());
+    });
+    layout->addWidget(buttons);
+    layout->setSizeConstraint(QLayout::SetFixedSize);
+    port->setFocus();
+    port->selectAll();
+
+    if (dialog.exec() != QDialog::Accepted) return;
+
+    try {
+        const auto selected_port = static_cast<uint16_t>(port->value());
+        start_gdb_server(selected_port);
+        settings.set_gdb_port(selected_port);
+    } catch (const std::exception& error) {
+        QMessageBox::critical(this, tr("Cannot start GDB server"), QString::fromUtf8(error.what()));
+    }
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event)
@@ -522,6 +586,10 @@ void MainWindow::create_menus() {
             this, [this] { apply_debugger_disassembly_settings(); });
     connect(actions.debug_disassembly_use_db, &QAction::triggered,
             this, [this] { apply_debugger_disassembly_settings(); });
+
+    auto *gdb_menu = debug_menu->addMenu(tr("GDB Server"));
+    actions.gdb_start = gdb_menu->addAction(tr("Start..."), this, &MainWindow::open_gdb_start_dialog);
+    actions.gdb_stop = gdb_menu->addAction(tr("Stop"), this, &MainWindow::stop_gdb_server);
 
     debug_menu->addSeparator();
 
@@ -1000,18 +1068,17 @@ void MainWindow::create_status_bar()
 
     add_separator();
 
-    if (gdb_server) {
+    {
         gdb_status = new QLabel(tr("GDB connected"), bar);
         gdb_status->setAlignment(Qt::AlignCenter);
         gdb_status->setContentsMargins(4, 0, 4, 0);
         const int connected_width = gdb_status->sizeHint().width();
         gdb_status->setText(tr("GDB listening"));
         gdb_status->setFixedWidth(std::max(connected_width, gdb_status->sizeHint().width()));
-        gdb_status->setStyleSheet(QStringLiteral("color: #767676;"));
-        gdb_status->setToolTip(QStringLiteral("%1:%2").arg(gdb_server->address().toString()).arg(gdb_server->port()));
         bar->addPermanentWidget(gdb_status);
         gdb_status_separator = add_separator();
     }
+    update_gdb_server_actions();
 
     emulation_speed_status = new QLabel(tr("INSANE 99999fps"), bar);
     emulation_speed_status->setAlignment(Qt::AlignCenter);
@@ -1059,7 +1126,7 @@ void MainWindow::apply_emulation_ui_state(const EmulationUiState& state) {
     }
     display_renderer->set_unthrottled(state.emulation_speed_settings.insane_mode);
     if (ownership_changed) {
-        if (gdb_status) {
+        if (gdb_server) {
             gdb_status->setText(state.gdb_attached ? tr("GDB connected") : tr("GDB listening"));
             gdb_status->setStyleSheet(state.gdb_attached ? QStringLiteral("color: #008000;")
                                                         : QStringLiteral("color: #767676;"));

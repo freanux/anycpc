@@ -16,7 +16,8 @@ enum class Error {
     InvalidValue,
     InvalidRange,
     InvalidBank,
-    ReadOnly
+    ReadOnly,
+    Capacity
 };
 
 enum class Register {
@@ -75,8 +76,18 @@ enum class Session : uint64_t {};
 enum class LogicalBreakpointOrder { Append, FirstLogical };
 enum class StepBreakpointPolicy { Check, Ignore };
 
+enum class WatchpointType { Write, Read, Access };
+enum class DataAccess { Write, Read };
+
+struct WatchpointHit {
+    WatchpointType type;
+    DataAccess access;
+    word address;
+    PhysicalAddress physical;
+};
+
 enum class StopReason {
-    Pause, StepInto, StepOver, StepOut, PhysicalBreakpoint, LogicalBreakpoint, Reset
+    Pause, StepInto, StepOver, StepOut, PhysicalBreakpoint, LogicalBreakpoint, Reset, Watchpoint
 };
 
 struct StopEvent {
@@ -86,6 +97,7 @@ struct StopEvent {
     uint64_t t_state;
     PhysicalAddress fetch;
     std::optional<Session> session;
+    std::optional<WatchpointHit> watchpoint;
 };
 
 } // namespace CpcDebug

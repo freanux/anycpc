@@ -11,6 +11,7 @@ Memory::Memory() : banks(std::make_unique<Bank[]>(AllRoms)) { }
 Memory::~Memory() = default;
 
 void Memory::reset() {
+    data_hit.reset();
     clear_bank_data(0, OsRom);
     clear_walkpoints();
 }
@@ -21,7 +22,7 @@ void Memory::clear_breakpoints() {
             cell.debug_flags &= WalkpointFlag;
         }
     }
-    physical_breakpoints = 0;
+    debug_points &= WatchFlags;
     ++physical_breakpoint_revision;
 }
 
@@ -31,9 +32,9 @@ void Memory::set_breakpoint(word bank, word offset, bool enabled) {
     }
     banks[bank][offset].debug_flags ^= BreakpointFlag;
     if (enabled) {
-        ++physical_breakpoints;
+        ++debug_points;
     } else {
-        --physical_breakpoints;
+        --debug_points;
     }
     ++physical_breakpoint_revision;
 }
@@ -63,11 +64,11 @@ void Memory::set_debug_metadata(const std::vector<byte>& metadata) {
     }
 
     std::size_t offset = 0;
-    physical_breakpoints = 0;
+    debug_points &= WatchFlags;
     for (int bank = 0; bank < AllRoms; ++bank) {
         for (auto& cell : banks[bank]) {
             cell.debug_flags = metadata[offset++];
-            physical_breakpoints += (cell.debug_flags & BreakpointFlag) != 0;
+            debug_points += (cell.debug_flags & BreakpointFlag) != 0;
         }
     }
     ++physical_breakpoint_revision;
@@ -123,20 +124,84 @@ void Memory::clear_rom(int bank, bool mirror_to_all_banks) {
     clear_bank_data(bank, bank + (mirror_to_all_banks ? 16 : 1));
 }
 
-void Memory::write_byte(word address, byte content) {
-    banks[page_write[address >> 14]][address & BankAddressMask].data = content;
+template<bool Watched>
+void Memory::store_byte(word address, byte content) {
+    const word bank = page_write[address >> 14];
+    banks[bank][address & BankAddressMask].data = content;
 #ifdef ANYCPC_Z80_TRACE
-    z80_trace::memory_access(true, page_write[address >> 14], address, content);
+    z80_trace::memory_access(true, bank, address, content);
 #endif
+    if constexpr (Watched) {
+        record_data_access(CpcDebug::DataAccess::Write, address, bank);
+    }
+}
+
+void Memory::write_byte(word address, byte content) {
+    store_byte<false>(address, content);
+}
+
+void Memory::write_cpu_byte(word address, byte content) {
+    if (debug_points & WriteWatch) {
+        write_watched_byte(address, content);
+    } else {
+        write_byte(address, content);
+    }
+}
+
+byte Memory::read_watched_byte(word address) {
+    return load_byte<true>(address);
+}
+
+void Memory::write_watched_byte(word address, byte content) {
+    store_byte<true>(address, content);
 }
 
 word Memory::read_word(word address) {
     return (read_byte(address) | (read_byte(address + 1) * 256));
 }
 
+word Memory::read_cpu_word(word address) {
+    if (!(debug_points & ReadWatch)) return read_word(address);
+    const byte low = read_watched_byte(address);
+    const byte high = read_watched_byte(address + 1);
+    return low | (high * 256);
+}
+
 void Memory::write_word(word address, word content) {
     write_byte(address, content & 0xff);
     write_byte(address + 1, content >> 8);
+}
+
+void Memory::write_cpu_word(word address, word content) {
+    if (debug_points & WriteWatch) {
+        write_watched_byte(address, content & 0xff);
+        write_watched_byte(address + 1, content >> 8);
+    } else {
+        write_word(address, content);
+    }
+}
+
+void Memory::update_watchpoint_access() {
+    using CpcDebug::WatchpointType;
+    debug_points &= ~WatchFlags;
+    for (const auto& range : watchpoints) {
+        if (range.type != WatchpointType::Read) debug_points |= WriteWatch;
+        if (range.type != WatchpointType::Write) debug_points |= ReadWatch;
+    }
+}
+
+void Memory::record_data_access(CpcDebug::DataAccess access, word address, word bank) {
+    using CpcDebug::DataAccess;
+    using CpcDebug::WatchpointType;
+    if (data_hit) return;
+    const auto type = access == DataAccess::Read ? WatchpointType::Read : WatchpointType::Write;
+    for (const auto& range : watchpoints) {
+        if (address >= range.begin && address < range.end &&
+            (range.type == type || range.type == WatchpointType::Access)) {
+            data_hit = DataHit{range.session, range.type, access, address, bank};
+            return;
+        }
+    }
 }
 
 void Memory::clear_bank_data(int first_bank, int end_bank) {

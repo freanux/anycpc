@@ -22,7 +22,7 @@ public:
         std::function<void(uint64_t)> disconnect;
     };
 
-    TcpServer(uint16_t port, Callbacks callbacks);
+    TcpServer(uint16_t port, Callbacks callbacks, uint64_t last_session_id = 0);
     ~TcpServer() override;
     QHostAddress address() const { return listener.serverAddress(); }
     uint16_t port() const { return listener.serverPort(); }

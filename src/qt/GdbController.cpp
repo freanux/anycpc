@@ -49,6 +49,7 @@ void Controller::detach() {
     awaiting_stop = false;
     cpc.debug_clear_logical_breakpoints(breakpoint_owner(false));
     cpc.debug_clear_logical_breakpoints(breakpoint_owner(true));
+    cpc.debug_clear_watchpoints(static_cast<CpcDebug::Session>(connection->id));
     if (cpc.get_execution_mode() == CPC::ExecutionMode::StepInto) cpc.pause();
 }
 
@@ -91,6 +92,10 @@ bool Controller::request(const Request& request) {
             request.hardware ? CpcDebug::LogicalBreakpointOrder::Append : CpcDebug::LogicalBreakpointOrder::FirstLogical
         ) == Error::None;
         break;
+    case Operation::Watchpoint:
+        result.ok = cpc.debug_set_watchpoint(static_cast<CpcDebug::Session>(connection->id), request.watchpoint,
+                                            {request.address}, request.size, request.insert) == Error::None;
+        break;
     case Operation::ResetHalt:
         // A paused CPC resets and reports its stop before any fetch.
         cpc.reset();
@@ -130,6 +135,11 @@ void Controller::state_changed() {
     } else if (event->reason == CpcDebug::StopReason::LogicalBreakpoint) {
         if (event->session == breakpoint_owner(false)) stop = Stop::SoftwareBreakpoint;
         if (event->session == breakpoint_owner(true)) stop = Stop::HardwareBreakpoint;
+    } else if (event->watchpoint && event->session == static_cast<CpcDebug::Session>(connection->id)) {
+        Stop::Reason reason = Stop::AccessWatchpoint;
+        if (event->watchpoint->type == CpcDebug::WatchpointType::Write) reason = Stop::WriteWatchpoint;
+        if (event->watchpoint->type == CpcDebug::WatchpointType::Read) reason = Stop::ReadWatchpoint;
+        stop = {reason, event->watchpoint->address};
     }
     if (connection->open.load()) connection->reply(stop);
 }

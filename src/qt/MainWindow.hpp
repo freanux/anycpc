@@ -54,6 +54,8 @@ struct MenuActions {
     QAction *write_protected_disc_b = nullptr;
     QAction *emulation_go = nullptr;
     QAction *emulation_break = nullptr;
+    QAction *gdb_start = nullptr;
+    QAction *gdb_stop = nullptr;
     QAction *debug_step_into = nullptr;
     QAction *debug_step_over = nullptr;
     QAction *debug_step_out = nullptr;
@@ -110,14 +112,16 @@ class MainWindow : public QMainWindow
     Q_OBJECT
 
 public:
-    explicit MainWindow(QWidget *parent = nullptr, uint16_t gdb_port = 0);
+    explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
+    void start_gdb_server(uint16_t port);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     std::unique_ptr<GdbRsp::TcpServer> gdb_server;
+    uint64_t last_gdb_session_id = 0;
     Ui::MainWindow *ui;
     CpcInputQueue input_queue;
     CpcFrameExchange frame_exchange;
@@ -128,6 +132,7 @@ private:
     EmulationThread *emulation_thread;
     DebuggerWindow *debugger_window;
     ApplicationSettings settings;
+    uint16_t gdb_port;
     ModelType selected_model;
     MachineConfiguration active_machine = model_configuration(DefaultCpcModel);
     bool machine_configuration_pending = true;
@@ -151,6 +156,9 @@ private:
 
     void create_menus();
     void create_status_bar();
+    void open_gdb_start_dialog();
+    void stop_gdb_server();
+    void update_gdb_server_actions();
     void apply_emulation_ui_state(const EmulationUiState& state);
     void apply_runtime_status(const EmulationRuntimeStatus& status);
     void open_disc_dialog(int drive);

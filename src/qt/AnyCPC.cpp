@@ -1187,6 +1187,10 @@ void AnyCPC::process_command(const EmulationMessage& msg) {
         }
 
         case EmulationCommand::Shutdown: {
+            if (gdb_controller) {
+                gdb_controller->detach();
+                gdb_controller.reset();
+            }
             if (!pending_screenshots.empty()) {
                 publish_display(get_execution_mode() == CPC::ExecutionMode::Paused
                                     ? RenderModeDebugger : RenderModeFrame, false);

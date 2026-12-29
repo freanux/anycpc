@@ -564,11 +564,11 @@ byte Z80::rrc(byte value) {
 }
 
 void Z80::rrd_a() {
-    const byte memory_value = memory.read_byte(reg_HL);
+    const byte memory_value = memory.read_cpu_byte(reg_HL);
     const byte result = static_cast<byte>((reg_A & 0xf0) | (memory_value & 0x0f));
     const byte rotated_memory = static_cast<byte>((memory_value >> 4) | (reg_A << 4));
 
-    memory.write_byte(reg_HL, rotated_memory);
+    memory.write_cpu_byte(reg_HL, rotated_memory);
     f_S = ((result & F_S) != 0);
     f_3 = ((result & F_3) != 0);
     f_5 = ((result & F_5) != 0);
@@ -745,11 +745,11 @@ void Z80::neg_a() {
 }
 
 void Z80::rld_a() {
-    const byte memory_value = memory.read_byte(reg_HL);
+    const byte memory_value = memory.read_cpu_byte(reg_HL);
     const byte result = static_cast<byte>((reg_A & 0xf0) | (memory_value >> 4));
     const byte rotated_memory = static_cast<byte>((memory_value << 4) | (reg_A & 0x0f));
 
-    memory.write_byte(reg_HL, rotated_memory);
+    memory.write_cpu_byte(reg_HL, rotated_memory);
     f_S = ((result & F_S) != 0);
     f_3 = ((result & F_3) != 0);
     f_5 = ((result & F_5) != 0);
@@ -840,7 +840,7 @@ void Z80::service_maskable_interrupt() {
         }
 
         reg_SP -= 2;
-        memory.write_word(reg_SP, reg_PC);
+        memory.write_cpu_word(reg_SP, reg_PC);
 
         switch (int_IM) {
             case 0:
@@ -863,7 +863,7 @@ void Z80::service_maskable_interrupt() {
 
             case 2:
                 reg_PC = make_word(int_I, 0xff);
-                reg_PC = memory.read_word(reg_PC);
+                reg_PC = memory.read_cpu_word(reg_PC);
                 if (irq_timing_adjustment == 1) {
                     t_states = 24;
                 } else {

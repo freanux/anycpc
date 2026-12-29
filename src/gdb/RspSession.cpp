@@ -181,10 +181,23 @@ void Session::request(Request request) {
 }
 
 std::string Session::stop_reply() const {
-    if (last_stop == Stop::Interrupt) return "T02thread:1;";
+    if (last_stop.reason == Stop::Interrupt) return "T02thread:1;";
     std::string result = "T05thread:1;";
-    if (last_stop == Stop::SoftwareBreakpoint && swbreak) result += "swbreak:;";
-    if (last_stop == Stop::HardwareBreakpoint && hwbreak) result += "hwbreak:;";
+    if (last_stop.reason == Stop::SoftwareBreakpoint && swbreak) result += "swbreak:;";
+    if (last_stop.reason == Stop::HardwareBreakpoint && hwbreak) result += "hwbreak:;";
+    const char* watch_field = nullptr;
+    switch (last_stop.reason) {
+    case Stop::WriteWatchpoint: watch_field = "watch:"; break;
+    case Stop::ReadWatchpoint: watch_field = "rwatch:"; break;
+    case Stop::AccessWatchpoint: watch_field = "awatch:"; break;
+    default: break;
+    }
+    if (watch_field) {
+        result += watch_field;
+        append_byte(result, last_stop.address >> 8);
+        append_byte(result, last_stop.address & 255);
+        result += ';';
+    }
     return result;
 }
 
@@ -334,16 +347,19 @@ void Session::packet(std::string_view payload) {
     case 'Z':
     case 'z': {
         if (arguments.empty()) return reply("E01");
-        if (arguments[0] != '0' && arguments[0] != '1') return reply("");
-        Request breakpoint{Operation::Breakpoint};
+        if (arguments[0] < '0' || arguments[0] > '4') return reply("");
+        const bool watching = arguments[0] >= '2';
+        Request point{watching ? Operation::Watchpoint : Operation::Breakpoint};
         std::string_view type, range;
-        unsigned tag;
         if (!split(arguments, ',', type, range) || type.size() != 1 ||
-            !split(range, ',', first, second) || !number(first, breakpoint.address) ||
-            breakpoint.address > 0xffff || !number(second, tag) || tag > 0xffff) return reply("E01");
-        breakpoint.hardware = type == "1";
-        breakpoint.insert = payload[0] == 'Z';
-        return request(std::move(breakpoint));
+            !split(range, ',', first, second) || !number(first, point.address) ||
+            point.address > 0xffff || !number(second, point.size)) return reply("E01");
+        if (watching ? !point.size || point.size > 0x10000u - point.address : point.size > 0xffff) return reply("E01");
+        if (type == "3") point.watchpoint = CpcDebug::WatchpointType::Read;
+        if (type == "4") point.watchpoint = CpcDebug::WatchpointType::Access;
+        point.hardware = type == "1";
+        point.insert = payload[0] == 'Z';
+        return request(std::move(point));
     }
     case 'v':
         if (starts_with(payload, "vCont;")) {

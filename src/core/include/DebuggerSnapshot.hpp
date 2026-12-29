@@ -53,6 +53,7 @@ struct DebuggerDiscSnapshot {
 struct DebuggerSnapshot : CpcDebug::CpuState {
     bool valid = false;
     byte flags = 0;
+    std::optional<CpcDebug::StopEvent> stop;
 
     std::array<byte, 18> crtc_registers{};
     byte crtc_selected_register = 0;

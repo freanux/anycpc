@@ -13,7 +13,7 @@ void Z80::execute() {
 
     // fetch op and emulate
     refresh_counter++;
-    const byte opcode = memory.read_byte(reg_PC++);
+    const byte opcode = fetch_opcode();
     t_states = base_opcode_t_states.entries[opcode];
 
     switch (opcode) {
@@ -74,28 +74,28 @@ void Z80::execute() {
             reg_HL = add_16(reg_HL, reg_SP);
             break;
         case 2:  //LD (BC),A
-            memory.write_byte(get_BC(), reg_A);
+            memory.write_cpu_byte(get_BC(), reg_A);
             break;
         case 10: //LD A,(BC)
-            reg_A = memory.read_byte(get_BC());
+            reg_A = memory.read_cpu_byte(get_BC());
             break;
         case 18: //LD (DE),A
-            memory.write_byte(reg_DE, reg_A);
+            memory.write_cpu_byte(reg_DE, reg_A);
             break;
         case 26: //LD A,(DE)
-            reg_A = memory.read_byte(reg_DE);
+            reg_A = memory.read_cpu_byte(reg_DE);
             break;
         case 34: //LD (nn),HL
-            memory.write_word(read_pc_word(), reg_HL);
+            memory.write_cpu_word(read_pc_word(), reg_HL);
             break;
         case 42: //LD HL,(nn)
-            reg_HL = memory.read_word(read_pc_word());
+            reg_HL = memory.read_cpu_word(read_pc_word());
             break;
         case 50: //LD (nn),A
-            memory.write_byte(read_pc_word(), reg_A);
+            memory.write_cpu_byte(read_pc_word(), reg_A);
             break;
         case 58: //LD A,(nn)
-            reg_A = memory.read_byte(read_pc_word());
+            reg_A = memory.read_cpu_byte(read_pc_word());
             break;
         case 3:  //INC BC
             set_BC(static_cast<word>(get_BC() + 1));
@@ -148,7 +148,7 @@ void Z80::execute() {
             set_L(inc_8(low_byte(reg_HL)));
             break;
         case 52: //INC (HL)
-            memory.write_byte(reg_HL, inc_8(memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, inc_8(memory.read_cpu_byte(reg_HL)));
             break;
         case 60: //INC A
             reg_A = inc_8(reg_A);
@@ -172,17 +172,17 @@ void Z80::execute() {
             set_L(dec_8(low_byte(reg_HL)));
             break;
         case 53: //DEC (HL)
-            memory.write_byte(reg_HL, dec_8(memory.read_byte(reg_HL)));
+            memory.write_cpu_byte(reg_HL, dec_8(memory.read_cpu_byte(reg_HL)));
             break;
         case 61: //DEC A
             reg_A = dec_8(reg_A);
             break;
         case 6 : //LD B,n
-            reg_B = memory.read_byte(reg_PC);
+            reg_B = peek_pc_byte();
             reg_PC++;
             break;
         case 14: //LD C,n
-            reg_C = memory.read_byte(reg_PC);
+            reg_C = peek_pc_byte();
             reg_PC++;
             break;
         case 22: //LD D,n
@@ -198,10 +198,10 @@ void Z80::execute() {
             set_L(read_pc_byte());
             break;
         case 54: //LD (HL),n
-            memory.write_byte(reg_HL, read_pc_byte());
+            memory.write_cpu_byte(reg_HL, read_pc_byte());
             break;
         case 62: //LD A,n
-            reg_A = memory.read_byte(reg_PC);
+            reg_A = peek_pc_byte();
             reg_PC++;
             break;
         case 7 : //LCA
@@ -254,7 +254,7 @@ void Z80::execute() {
             reg_B = low_byte(reg_HL);
             break;
         case 70: //LD B,(HL)
-            reg_B = memory.read_byte(reg_HL);
+            reg_B = memory.read_cpu_byte(reg_HL);
             break;
         case 71: //LD B,A
             reg_B = reg_A;
@@ -277,7 +277,7 @@ void Z80::execute() {
             reg_C = low_byte(reg_HL);
             break;
         case 78: //LD C,(HL)
-            reg_C = memory.read_byte(reg_HL);
+            reg_C = memory.read_cpu_byte(reg_HL);
             break;
         case 79: //LD C,A
             reg_C = reg_A;
@@ -300,7 +300,7 @@ void Z80::execute() {
             set_D(low_byte(reg_HL));
             break;
         case 86: //LD D,(HL)
-            set_D(memory.read_byte(reg_HL));
+            set_D(memory.read_cpu_byte(reg_HL));
             break;
         case 87: //LD D,A
             set_D(reg_A);
@@ -323,7 +323,7 @@ void Z80::execute() {
             set_E(low_byte(reg_HL));
             break;
         case 94: //LD E,(HL)
-            set_E(memory.read_byte(reg_HL));
+            set_E(memory.read_cpu_byte(reg_HL));
             break;
         case 95: //LD E,A
             set_E(reg_A);
@@ -346,7 +346,7 @@ void Z80::execute() {
             set_H(low_byte(reg_HL));
             break;
         case 102:  //LD H,(HL)
-            set_H(memory.read_byte(reg_HL));
+            set_H(memory.read_cpu_byte(reg_HL));
             break;
         case 103:  //LD H,A
             set_H(reg_A);
@@ -369,35 +369,35 @@ void Z80::execute() {
         case 109:  //LD L,L
             break;
         case 110:  //LD L,(HL)
-            set_L(memory.read_byte(reg_HL));
+            set_L(memory.read_cpu_byte(reg_HL));
             break;
         case 111:  //LD L,A
             set_L(reg_A);
             break;
         case 112:  //LD (HL),B
-            memory.write_byte(reg_HL, reg_B);
+            memory.write_cpu_byte(reg_HL, reg_B);
             break;
         case 113:  //LD (HL),C
-            memory.write_byte(reg_HL, reg_C);
+            memory.write_cpu_byte(reg_HL, reg_C);
             break;
         case 114:  //LD (HL),D
-            memory.write_byte(reg_HL, high_byte(reg_DE));
+            memory.write_cpu_byte(reg_HL, high_byte(reg_DE));
             break;
         case 115:  //LD (HL),E
-            memory.write_byte(reg_HL, low_byte(reg_DE));
+            memory.write_cpu_byte(reg_HL, low_byte(reg_DE));
             break;
         case 116:  //LD (HL),H
-            memory.write_byte(reg_HL, high_byte(reg_HL));
+            memory.write_cpu_byte(reg_HL, high_byte(reg_HL));
             break;
         case 117:  //LD (HL),L
-            memory.write_byte(reg_HL, low_byte(reg_HL));
+            memory.write_cpu_byte(reg_HL, low_byte(reg_HL));
             break;
         case 118:  //HALT
             halted = true;
             reg_PC--;
             break;
         case 119:  //LD (HL),A
-            memory.write_byte(reg_HL, reg_A);
+            memory.write_cpu_byte(reg_HL, reg_A);
             break;
         case 120:  //LD A,B
             reg_A = reg_B;
@@ -418,7 +418,7 @@ void Z80::execute() {
             reg_A = low_byte(reg_HL);
             break;
         case 126:  //LD A,(HL)
-            reg_A = memory.read_byte(reg_HL);
+            reg_A = memory.read_cpu_byte(reg_HL);
             break;
         case 127:  //LD A,A
             break;
@@ -441,7 +441,7 @@ void Z80::execute() {
             add_a(low_byte(reg_HL));
             break;
         case 134:  //ADD A,(HL)
-            add_a(memory.read_byte(reg_HL));
+            add_a(memory.read_cpu_byte(reg_HL));
             break;
         case 135:  //ADD A,A
             add_a(reg_A);
@@ -465,7 +465,7 @@ void Z80::execute() {
             adc_a(low_byte(reg_HL));
             break;
         case 142:  //ADC A,(HL)
-            adc_a(memory.read_byte(reg_HL));
+            adc_a(memory.read_cpu_byte(reg_HL));
             break;
         case 143:  //ADC A,A
             adc_a(reg_A);
@@ -489,7 +489,7 @@ void Z80::execute() {
             sub_a(low_byte(reg_HL));
             break;
         case 150:  //SUB (HL)
-            sub_a(memory.read_byte(reg_HL));
+            sub_a(memory.read_cpu_byte(reg_HL));
             break;
         case 151:  //SUB A
             sub_a(reg_A);
@@ -513,7 +513,7 @@ void Z80::execute() {
             sbc_a(low_byte(reg_HL));
             break;
         case 158:  //SBC A,(HL)
-            sbc_a(memory.read_byte(reg_HL));
+            sbc_a(memory.read_cpu_byte(reg_HL));
             break;
         case 159:  //SBC A,A
             sbc_a(reg_A);
@@ -537,7 +537,7 @@ void Z80::execute() {
             and_a(low_byte(reg_HL));
             break;
         case 166:  //AND (HL)
-            and_a(memory.read_byte(reg_HL));
+            and_a(memory.read_cpu_byte(reg_HL));
             break;
         case 167:  //AND A
             and_a(reg_A);
@@ -561,7 +561,7 @@ void Z80::execute() {
             xor_a(low_byte(reg_HL));
             break;
         case 174:  //XOR (HL)
-            xor_a(memory.read_byte(reg_HL));
+            xor_a(memory.read_cpu_byte(reg_HL));
             break;
         case 175:  //XOR A
             reg_A = 0;
@@ -593,7 +593,7 @@ void Z80::execute() {
             or_a(low_byte(reg_HL));
             break;
         case 182:  //OR (HL)
-            or_a(memory.read_byte(reg_HL));
+            or_a(memory.read_cpu_byte(reg_HL));
             break;
         case 183:  //OR A
             or_a(reg_A);
@@ -617,7 +617,7 @@ void Z80::execute() {
             cp_a(low_byte(reg_HL));
             break;
         case 190:  //CP (HL)
-            cp_a(memory.read_byte(reg_HL));
+            cp_a(memory.read_cpu_byte(reg_HL));
             break;
         case 191:  //CP A
             cp_a(reg_A);
@@ -653,14 +653,14 @@ void Z80::execute() {
             return_from_call();
             break;
         case 209:  //POP DE
-            reg_DE = memory.read_word(reg_SP);
+            reg_DE = memory.read_cpu_word(reg_SP);
             reg_SP += 2;
             break;
         case 217:  //EXX
             exx();
             break;
         case 225:  //POP HL
-            reg_HL = memory.read_word(reg_SP);
+            reg_HL = memory.read_cpu_word(reg_SP);
             reg_SP += 2;
             break;
         case 233:  //JP HL
@@ -732,7 +732,7 @@ void Z80::execute() {
             break;
         case 195:  //JP nn
             debugger._jpjr = true;
-            reg_PC = memory.read_word(reg_PC);
+            reg_PC = peek_pc_word();
             break;
         case 203:  //prefix CB
             execute_cb();
@@ -749,8 +749,8 @@ void Z80::execute() {
             break;
         case 227:  //EX (SP),HL
             temporary = reg_HL;
-            reg_HL = memory.read_word(reg_SP);
-            memory.write_word(reg_SP, temporary);
+            reg_HL = memory.read_cpu_word(reg_SP);
+            memory.write_cpu_word(reg_SP, temporary);
             irq_timing_adjustment = 1;
             break;
         case 235:  //EX DE,HL
@@ -794,28 +794,28 @@ void Z80::execute() {
             break;
         case 197:  //PUSH BC
             reg_SP -= 2;
-            memory.write_word(reg_SP,get_BC());
+            memory.write_cpu_word(reg_SP,get_BC());
             break;
         case 205:  //CALL nn
             call_absolute();
             break;
         case 213:  //PUSH DE
             reg_SP -= 2;
-            memory.write_word(reg_SP, reg_DE);
+            memory.write_cpu_word(reg_SP, reg_DE);
             break;
         case 221:  // DD prefix selects IX.
             execute_indexed(reg_IX);
             break;
         case 229:  //PUSH HL
             reg_SP -= 2;
-            memory.write_word(reg_SP, reg_HL);
+            memory.write_cpu_word(reg_SP, reg_HL);
             break;
         case 237:  //prefix ED
             execute_ed();
             break;
         case 245:  //PUSH AF
             reg_SP -= 2;
-            memory.write_word(reg_SP, (reg_A << 8) | get_F());
+            memory.write_cpu_word(reg_SP, (reg_A << 8) | get_F());
             break;
         case 253:  // FD prefix selects IY.
             execute_indexed(reg_IY);
