@@ -26,6 +26,29 @@ EmulationThread::EmulationThread(CpcInputQueue& input_queue,
     qRegisterMetaType<MachineConfiguration>();
 }
 
+void EmulationThread::attach_gdb(uint64_t id)
+{
+    gdb_connection = std::make_shared<GdbRsp::Connection>(id, [this, id](GdbRsp::Event event) {
+        emit gdb_event(id, std::move(event));
+    });
+    emulation_command_queue.push<CommandParameterGdbConnection>(EmulationCommand::GdbAttach, gdb_connection);
+}
+
+void EmulationThread::request_gdb(uint64_t id, GdbRsp::Request request)
+{
+    if (!gdb_connection || gdb_connection->id != id) return;
+    emulation_command_queue.push<CommandParameterGdbRequest>(EmulationCommand::GdbRequest, gdb_connection,
+                                                           std::move(request));
+}
+
+void EmulationThread::disconnect_gdb(uint64_t id)
+{
+    if (!gdb_connection || gdb_connection->id != id) return;
+    gdb_connection->open.store(false);
+    emulation_command_queue.push<CommandParameterGdbConnection>(EmulationCommand::GdbDisconnect,
+                                                               std::move(gdb_connection));
+}
+
 void EmulationThread::run()
 {
     try {

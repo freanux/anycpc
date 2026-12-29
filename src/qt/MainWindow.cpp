@@ -1,4 +1,5 @@
 #include "MainWindow.hpp"
+#include "GdbTcpServer.hpp"
 #include "ui_MainWindow.h" // IWYU pragma: keep
 #include "CpcDisplayWindow.hpp"
 #include "CpcDisplayRenderer.hpp"
@@ -83,8 +84,13 @@ public:
 
 }
 
-MainWindow::MainWindow(QWidget *parent)
+MainWindow::MainWindow(QWidget *parent, uint16_t gdb_port)
     : QMainWindow(parent)
+    , gdb_server(gdb_port ? std::make_unique<GdbRsp::TcpServer>(gdb_port, GdbRsp::TcpServer::Callbacks{
+          [this](uint64_t id) { emulation_thread->attach_gdb(id); },
+          [this](uint64_t id, GdbRsp::Request request) { emulation_thread->request_gdb(id, std::move(request)); },
+          [this](uint64_t id) { emulation_thread->disconnect_gdb(id); }
+      }) : nullptr)
     , ui(new Ui::MainWindow)
     , frame_exchange(CRTC::VideoWidth, CRTC::VideoHeight)
     , display_window(new CpcDisplayWindow(input_queue))
@@ -120,6 +126,20 @@ MainWindow::MainWindow(QWidget *parent)
 
     emulation_thread = new EmulationThread(input_queue, frame_exchange,
                                            emulation_command_queue, selected_crtc_type, this);
+    if (gdb_server) {
+        gdb_server->pause_accepting();
+        connect(emulation_thread, &EmulationThread::gdb_event, gdb_server.get(),
+                [server = gdb_server.get()](uint64_t id, const GdbRsp::Event& event) {
+                    if (const auto* result = std::get_if<GdbRsp::Result>(&event)) server->complete(id, *result);
+                    else if (const auto* stop = std::get_if<GdbRsp::Stop>(&event)) server->stopped(id, *stop);
+                    else server->attached(id);
+                }, Qt::QueuedConnection);
+        connect(emulation_thread, &QThread::finished, this, [this] {
+            gdb_server->shutdown();
+            gdb_status->hide();
+            gdb_status_separator->hide();
+        });
+    }
     connect(emulation_thread, &EmulationThread::frame_ready,
             display_renderer, &CpcDisplayRenderer::schedule_frame,
             Qt::QueuedConnection);
@@ -196,6 +216,7 @@ MainWindow::MainWindow(QWidget *parent)
                 configuration_restored = true;
             }
             emulation_thread->start();
+            if (gdb_server) gdb_server->resume_accepting();
         } else {
             display_renderer->schedule_frame();
             if (emulation_ui_state.execution_mode == CPC::ExecutionMode::Paused) {
@@ -236,6 +257,7 @@ MainWindow::MainWindow(QWidget *parent)
 MainWindow::~MainWindow()
 {
     qApp->removeEventFilter(this);
+    if (gdb_server) gdb_server->shutdown();
 
     if (emulation_thread->isRunning()) {
         emulation_command_queue.push(EmulationCommand::Shutdown);
@@ -415,8 +437,8 @@ void MainWindow::create_menus() {
     file_menu->addSeparator();
 
 
-    auto *load_snapshot = file_menu->addAction(tr("&Load snapshot..."));
-    connect(load_snapshot, &QAction::triggered,
+    actions.load_snapshot = file_menu->addAction(tr("&Load snapshot..."));
+    connect(actions.load_snapshot, &QAction::triggered,
             this, &MainWindow::open_snapshot_dialog);
 
     auto *save_snapshot_menu = file_menu->addMenu(tr("&Save snapshot..."));
@@ -427,8 +449,8 @@ void MainWindow::create_menus() {
     connect(save_snapshot_128, &QAction::triggered, this,
             [this] { save_snapshot_dialog(128); });
 
-    auto *load_binary = file_menu->addAction(tr("Load &binary..."));
-    connect(load_binary, &QAction::triggered,
+    actions.load_binary = file_menu->addAction(tr("Load &binary..."));
+    connect(actions.load_binary, &QAction::triggered,
             this, &MainWindow::open_binary_dialog);
 
     file_menu->addSeparator();
@@ -897,6 +919,7 @@ void MainWindow::create_status_bar()
         separator->setFrameShape(QFrame::VLine);
         separator->setFrameShadow(QFrame::Sunken);
         bar->addPermanentWidget(separator);
+        return separator;
     };
     const auto add_button = [bar](
             QAction *action,
@@ -977,6 +1000,19 @@ void MainWindow::create_status_bar()
 
     add_separator();
 
+    if (gdb_server) {
+        gdb_status = new QLabel(tr("GDB connected"), bar);
+        gdb_status->setAlignment(Qt::AlignCenter);
+        gdb_status->setContentsMargins(4, 0, 4, 0);
+        const int connected_width = gdb_status->sizeHint().width();
+        gdb_status->setText(tr("GDB listening"));
+        gdb_status->setFixedWidth(std::max(connected_width, gdb_status->sizeHint().width()));
+        gdb_status->setStyleSheet(QStringLiteral("color: #767676;"));
+        gdb_status->setToolTip(QStringLiteral("%1:%2").arg(gdb_server->address().toString()).arg(gdb_server->port()));
+        bar->addPermanentWidget(gdb_status);
+        gdb_status_separator = add_separator();
+    }
+
     emulation_speed_status = new QLabel(tr("INSANE 99999fps"), bar);
     emulation_speed_status->setAlignment(Qt::AlignCenter);
     emulation_speed_status->setContentsMargins(4, 0, 10, 0);
@@ -1013,6 +1049,7 @@ void MainWindow::apply_emulation_ui_state(const EmulationUiState& state) {
     const bool debugger_opening =
         emulation_ui_state.execution_mode == CPC::ExecutionMode::Running &&
         state.execution_mode == CPC::ExecutionMode::Paused;
+    const bool ownership_changed = state.gdb_attached != emulation_ui_state.gdb_attached;
     const bool memory_changed = emulation_ui_state.memory_size != state.memory_size;
     const bool aspect_changed = gt_reference_aspect_enabled(emulation_ui_state) != gt_reference_aspect_enabled(state);
     emulation_ui_state = state;
@@ -1021,8 +1058,19 @@ void MainWindow::apply_emulation_ui_state(const EmulationUiState& state) {
         update_display_geometry();
     }
     display_renderer->set_unthrottled(state.emulation_speed_settings.insane_mode);
-    if (memory_changed) update_model_actions();
-    const bool paused = state.execution_mode == CPC::ExecutionMode::Paused;    
+    if (ownership_changed) {
+        if (gdb_status) {
+            gdb_status->setText(state.gdb_attached ? tr("GDB connected") : tr("GDB listening"));
+            gdb_status->setStyleSheet(state.gdb_attached ? QStringLiteral("color: #008000;")
+                                                        : QStringLiteral("color: #767676;"));
+        }
+        machine_configuration_pending = false;
+        update_machine_actions();
+    } else if (memory_changed) {
+        update_model_actions();
+    }
+    const bool paused = state.execution_mode == CPC::ExecutionMode::Paused;
+    const bool local_control = paused && !state.gdb_attached;
     {
         const DebuggerDisassemblySettings& debugger_settings =
             state.debugger_disassembly_settings;
@@ -1040,19 +1088,21 @@ void MainWindow::apply_emulation_ui_state(const EmulationUiState& state) {
             debugger_settings.capital);
         actions.debug_disassembly_use_db->setChecked(debugger_settings.use_db);
     }
-    actions.emulation_go->setEnabled(paused);
+    actions.emulation_go->setEnabled(local_control);
+    actions.load_snapshot->setEnabled(!state.gdb_attached);
+    actions.load_binary->setEnabled(!state.gdb_attached);
     actions.emulation_break->setEnabled(!paused);
-    actions.debug_step_into->setEnabled(paused);
-    actions.debug_step_over->setEnabled(paused);
-    actions.debug_step_out->setEnabled(paused);
+    actions.debug_step_into->setEnabled(local_control);
+    actions.debug_step_over->setEnabled(local_control);
+    actions.debug_step_out->setEnabled(local_control);
     actions.debug_jump_to_pc->setEnabled(paused);
     actions.debug_go_to_address->setEnabled(paused);
-    actions.debug_inline_assembler->setEnabled(paused);
+    actions.debug_inline_assembler->setEnabled(local_control);
     actions.debug_find_instruction->setEnabled(paused);
-    actions.debug_toggle_breakpoint->setEnabled(paused);
-    actions.debug_clear_breakpoints->setEnabled(paused);
+    actions.debug_toggle_breakpoint->setEnabled(local_control);
+    actions.debug_clear_breakpoints->setEnabled(local_control);
     actions.debug_save_breakpoints->setEnabled(paused);
-    actions.debug_load_breakpoints->setEnabled(paused);
+    actions.debug_load_breakpoints->setEnabled(local_control);
     actions.remove_disc_a->setEnabled(state.disk_a_inserted);
     actions.remove_disc_b->setEnabled(state.disk_b_inserted);
     const std::array<bool, 2> disk_inserted{
@@ -1737,7 +1787,7 @@ void MainWindow::edit_machine_configuration(MachineConfiguration configuration)
 
 void MainWindow::update_machine_actions()
 {
-    const bool available = !machine_configuration_pending;
+    const bool available = !machine_configuration_pending && !emulation_ui_state.gdb_attached;
     actions.reset->setEnabled(available);
     actions.roms->setEnabled(available);
     for (QAction *action : actions.memory_sizes) {

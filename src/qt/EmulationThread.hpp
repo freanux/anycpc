@@ -14,6 +14,7 @@
 #include "EmulationUiState.hpp"
 #include "MessageBoxRequest.hpp"
 
+Q_DECLARE_METATYPE(GdbRsp::Event)
 Q_DECLARE_METATYPE(EmulationUiState)
 Q_DECLARE_METATYPE(EmulationRuntimeStatus)
 Q_DECLARE_METATYPE(MessageBoxRequest)
@@ -26,6 +27,7 @@ class EmulationThread final : public QThread
 
 signals:
     void frame_ready();
+    void gdb_event(uint64_t id, GdbRsp::Event event);
     void ui_state_changed(EmulationUiState state);
     void runtime_status_changed(EmulationRuntimeStatus status);
     void message_box_requested(MessageBoxRequest request);
@@ -42,6 +44,11 @@ public:
                              CRTC::Type crtc_type,
                              QObject *parent = nullptr);
 
+    // Called by the transport event loop.
+    void attach_gdb(uint64_t id);
+    void request_gdb(uint64_t id, GdbRsp::Request request);
+    void disconnect_gdb(uint64_t id);
+
 protected:
     void run() override;
 
@@ -50,6 +57,7 @@ private:
     CpcFrameExchange& frame_exchange;
     EmulationCommandQueue& emulation_command_queue;
     const CRTC::Type crtc_type;
+    std::shared_ptr<GdbRsp::Connection> gdb_connection;
 };
 
 #endif // EMULATIONTHREAD_HPP

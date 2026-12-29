@@ -21,6 +21,21 @@ void Memory::clear_breakpoints() {
             cell.debug_flags &= WalkpointFlag;
         }
     }
+    physical_breakpoints = 0;
+    ++physical_breakpoint_revision;
+}
+
+void Memory::set_breakpoint(word bank, word offset, bool enabled) {
+    if (has_breakpoint(bank, offset) == enabled) {
+        return;
+    }
+    banks[bank][offset].debug_flags ^= BreakpointFlag;
+    if (enabled) {
+        ++physical_breakpoints;
+    } else {
+        --physical_breakpoints;
+    }
+    ++physical_breakpoint_revision;
 }
 
 void Memory::clear_walkpoints() {
@@ -48,11 +63,14 @@ void Memory::set_debug_metadata(const std::vector<byte>& metadata) {
     }
 
     std::size_t offset = 0;
+    physical_breakpoints = 0;
     for (int bank = 0; bank < AllRoms; ++bank) {
         for (auto& cell : banks[bank]) {
             cell.debug_flags = metadata[offset++];
+            physical_breakpoints += (cell.debug_flags & BreakpointFlag) != 0;
         }
     }
+    ++physical_breakpoint_revision;
 }
 
 void Memory::load_rom(int bank, const DataReader& data, bool mirror_to_all_banks) {

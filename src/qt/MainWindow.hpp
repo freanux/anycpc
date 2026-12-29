@@ -24,6 +24,8 @@ class MainWindow;
 }
 QT_END_NAMESPACE
 
+namespace GdbRsp { class TcpServer; }
+
 class CpcDisplayWindow;
 class CpcDisplayRenderer;
 class DebuggerWindow;
@@ -31,6 +33,7 @@ class QKeyEvent;
 class QWidget;
 class EmulationThread;
 class QDialog;
+class QFrame;
 class QLabel;
 class QPlainTextEdit;
 class JoystickConfigurationDialog;
@@ -71,6 +74,8 @@ struct MenuActions {
     QAction *resizable_window = nullptr;
     QAction *hide_mouse_pointer = nullptr;
     QAction *reset = nullptr;
+    QAction *load_snapshot = nullptr;
+    QAction *load_binary = nullptr;
     std::array<QAction *, StandardCpcModels.size()> machine_models{};
     std::array<QAction *, 8> computer_brands{};
     std::array<QAction *, 3> memory_sizes{};
@@ -105,13 +110,14 @@ class MainWindow : public QMainWindow
     Q_OBJECT
 
 public:
-    explicit MainWindow(QWidget *parent = nullptr);
+    explicit MainWindow(QWidget *parent = nullptr, uint16_t gdb_port = 0);
     ~MainWindow() override;
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+    std::unique_ptr<GdbRsp::TcpServer> gdb_server;
     Ui::MainWindow *ui;
     CpcInputQueue input_queue;
     CpcFrameExchange frame_exchange;
@@ -136,6 +142,8 @@ private:
     std::array<bool, 2> archive_disk_inserted{};
     std::array<QLabel *, 2> drive_activity_leds{};
     QLabel *keyboard_layer_status = nullptr;
+    QLabel *gdb_status = nullptr;
+    QFrame *gdb_status_separator = nullptr;
     QLabel *emulation_speed_status = nullptr;
     QSize normal_window_size;
     bool fullscreen;

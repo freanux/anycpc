@@ -56,6 +56,9 @@ QVariant DisassemblyModel::data(const QModelIndex& index, int role) const
         return line.current_pc;
     }
 
+    if (role == LogicalBreakpointRole) {
+        return line.logical_breakpoint;
+    }
     if (role == BreakpointRole) {
         return line.breakpoint;
     }

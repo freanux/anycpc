@@ -89,6 +89,33 @@ bool is_fdc_write_port(word address) {
     return is_fdc_motor_port(address) || (is_fdc_register_port(address) && (address & 1));
 }
 
+CpcDebug::Bank debug_bank(unsigned bank) {
+    using CpcDebug::BankKind;
+    if (bank < static_cast<unsigned>(Memory::OsRom)) {
+        return {BankKind::Ram, bank};
+    }
+    if (bank == static_cast<unsigned>(Memory::OsRom)) {
+        return {BankKind::OsRom, 0};
+    }
+    return {BankKind::ExpansionRom, bank - Memory::ExpansionRomBegin};
+}
+
+int debug_bank_index(CpcDebug::Bank bank) {
+    using CpcDebug::BankKind;
+    switch (bank.kind) {
+        case BankKind::Ram:
+            return bank.index < static_cast<unsigned>(Memory::OsRom) ? static_cast<int>(bank.index) : -1;
+        case BankKind::OsRom: return bank.index == 0 ? Memory::OsRom : -1;
+        case BankKind::ExpansionRom:
+            return bank.index < 16 ? Memory::ExpansionRomBegin + static_cast<int>(bank.index) : -1;
+    }
+    return -1;
+}
+
+bool debug_range_fits(uint32_t address, std::size_t size, std::size_t limit) {
+    return address < limit && size <= limit - address;
+}
+
 } // namespace
 
 CPC::CPC() :
@@ -174,13 +201,13 @@ CPC::SliceResult CPC::run_slice(std::size_t instruction_budget) {
     // At instruction boundaries the FDC has consumed any deferred I/O ticks.
     const uint64_t start_t_states = FDC::clock_t_states;
     for (std::size_t executed = 0; executed < instruction_budget;) {
-        const bool audio_ready = execute_instruction();
-        ++executed;
+        const auto result = execute_instruction();
+        executed += result != InstructionResult::BreakpointBeforeFetch;
         const uint64_t elapsed_t_states = FDC::clock_t_states - start_t_states;
         if (!emulation_running) {
             return {executed, elapsed_t_states, SliceStop::Stopped};
         }
-        if (!audio_ready) {
+        if (result == InstructionResult::AudioPending) {
             slice_audio_pending = true;
             return {executed, elapsed_t_states, SliceStop::AudioPending};
         }
@@ -210,20 +237,32 @@ void CPC::pause() {
         return;
     }
 
+    breakpoint_bypass.reset();
+    report_debug_stop(CpcDebug::StopReason::Pause);
+}
+
+void CPC::report_debug_stop(CpcDebug::StopReason reason, std::optional<CpcDebug::Session> session) {
     Debugger::stepover = 0;
     Debugger::stepout = 0;
     execution_mode = ExecutionMode::Paused;
+    const uint64_t sequence = last_debug_stop ? last_debug_stop->sequence + 1 : 1;
+    last_debug_stop = CpcDebug::StopEvent{
+        sequence, reason, reg_PC, get_t_state(),
+        {debug_bank(page_read[reg_PC >> 14]), static_cast<word>(reg_PC & BankAddressMask)}, session
+    };
     render(RenderModeDebugger);
     state_changed();
 }
 
-void CPC::step_into() {
+void CPC::step_into(CpcDebug::StepBreakpointPolicy policy) {
     if (execution_mode != ExecutionMode::Paused) {
         return;
     }
 
     Debugger::stepover = 0;
     Debugger::stepout = 0;
+    step_into_ignores_breakpoints = policy == CpcDebug::StepBreakpointPolicy::Ignore;
+    if (step_into_ignores_breakpoints) debug_clear_resume_bypass();
     execution_mode = ExecutionMode::StepInto;
     state_changed();
 }
@@ -234,7 +273,7 @@ void CPC::step_over() {
     }
 
     Debugger::disassembly_t instruction;
-    Debugger::disassemble(reg_PC, &instruction);
+    Debugger::disassemble(reg_PC, &instruction, true);
     Debugger::stepover_address = instruction.next_address;
     Debugger::stepover = 1;
     Debugger::stepout = 0;
@@ -259,6 +298,7 @@ void CPC::step_out() {
 
 void CPC::reset() {
     const bool was_paused = execution_mode == ExecutionMode::Paused;
+    breakpoint_bypass.reset();
 
     Memory::reset();
     Z80::reset();
@@ -272,10 +312,9 @@ void CPC::reset() {
     Tape::reset();
 
     if (was_paused) {
-        render(RenderModeDebugger);
-        state_changed();
-    } else if (Debugger::is_breakpoint(reg_PC)) {
-        pause();
+        report_debug_stop(CpcDebug::StopReason::Reset);
+    } else {
+        stop_at_breakpoint(false);
     }
 }
 
@@ -355,12 +394,9 @@ CPC::BeamPosition CPC::get_beam_position() const {
     };
 }
 
-DebuggerSnapshot CPC::create_debugger_snapshot(word disassembly_address, int disassembly_line_count,
-                                               word stack_address, int stack_line_count,
-                                               word hexdump_address, int hexdump_line_count,
-                                               const DebuggerDiscViewState& disc_view) {
-    DebuggerSnapshot snapshot;
-    snapshot.valid = true;
+CpcDebug::CpuState CPC::debug_cpu_state() {
+    CpcDebug::CpuState snapshot;
+    snapshot.t_state = get_t_state();
     snapshot.af = get_AF();
     snapshot.hl = reg_HL;
     snapshot.de = reg_DE;
@@ -376,9 +412,208 @@ DebuggerSnapshot CPC::create_debugger_snapshot(word disassembly_address, int dis
     snapshot.i = int_I;
     snapshot.r = (refresh_latch & 0x80) | (refresh_counter & 0x7f);
     snapshot.im = int_IM;
-    snapshot.flags = get_F();
     snapshot.iff1 = int_IFF1 != 0;
     snapshot.iff2 = int_IFF2 != 0;
+    snapshot.halted = halted != 0;
+    return snapshot;
+}
+
+CpcDebug::Error CPC::debug_write_register(CpcDebug::Register reg, uint32_t value) {
+    using CpcDebug::Error;
+    using CpcDebug::Register;
+    if (execution_mode != ExecutionMode::Paused) {
+        return Error::NotPaused;
+    }
+    if (value > 0xffff ||
+        ((reg == Register::F || reg == Register::I || reg == Register::R) && value > 0xff) ||
+        (reg == Register::IM && value > 2)) {
+        return Error::InvalidValue;
+    }
+    switch (reg) {
+        case Register::AF: set_AF(value); break;
+        case Register::F: set_F(value); break;
+        case Register::BC: set_BC(value); break;
+        case Register::DE: reg_DE = value; break;
+        case Register::HL: reg_HL = value; break;
+        case Register::IX: reg_IX = value; break;
+        case Register::IY: reg_IY = value; break;
+        case Register::SP: reg_SP = value; break;
+        case Register::PC:
+            breakpoint_bypass.reset();
+            reg_PC = value;
+            break;
+        case Register::AFAlt: reg_AF_ = value; break;
+        case Register::BCAlt: reg_BC_ = value; break;
+        case Register::DEAlt: reg_DE_ = value; break;
+        case Register::HLAlt: reg_HL_ = value; break;
+        case Register::I: int_I = value; break;
+        case Register::R:
+            refresh_latch = value & 0x80;
+            refresh_counter = value & 0x7f;
+            break;
+        case Register::IM: int_IM = value; break;
+        default: return Error::InvalidRegister;
+    }
+    return Error::None;
+}
+
+CpcDebug::Mapping CPC::debug_mapping() const {
+    CpcDebug::Mapping mapping{};
+    for (std::size_t page = 0; page < mapping.read.size(); ++page) {
+        mapping.read[page] = debug_bank(page_read[page]);
+        mapping.write[page] = debug_bank(page_write[page]);
+    }
+    mapping.expansion_rom_slot = GateArray::expansions_rom;
+    return mapping;
+}
+
+CpcDebug::Error CPC::debug_read_memory(CpcDebug::LogicalAddress address, std::size_t size,
+                                      std::vector<byte>& data) const {
+    using CpcDebug::Error;
+    if (!debug_range_fits(address.value, size, 0x10000)) {
+        return Error::InvalidRange;
+    }
+    data.resize(size);
+    for (std::size_t i = 0; i < size; ++i) {
+        const auto cursor = address.value + i;
+        data[i] = banks[page_read[cursor >> 14]][cursor & BankAddressMask].data;
+    }
+    return Error::None;
+}
+
+CpcDebug::Error CPC::debug_read_memory(CpcDebug::PhysicalAddress address, std::size_t size,
+                                      std::vector<byte>& data) const {
+    using CpcDebug::Error;
+    const int bank = debug_bank_index(address.bank);
+    if (bank < 0) {
+        return Error::InvalidBank;
+    }
+    if (!debug_range_fits(address.offset, size, BankSize)) {
+        return Error::InvalidRange;
+    }
+    data.resize(size);
+    for (std::size_t i = 0; i < size; ++i) {
+        data[i] = banks[bank][address.offset + i].data;
+    }
+    return Error::None;
+}
+
+CpcDebug::Error CPC::debug_write_memory(CpcDebug::LogicalAddress address, const std::vector<byte>& data,
+                                       CpcDebug::LogicalWrite target) {
+    using CpcDebug::Error;
+    using CpcDebug::LogicalWrite;
+    if (execution_mode != ExecutionMode::Paused) {
+        return Error::NotPaused;
+    }
+    if (!debug_range_fits(address.value, data.size(), 0x10000)) {
+        return Error::InvalidRange;
+    }
+    if (target != LogicalWrite::VisibleRam && target != LogicalWrite::UnderRom) {
+        return Error::InvalidValue;
+    }
+    if (target == LogicalWrite::VisibleRam && !data.empty()) {
+        const auto last = address.value + data.size() - 1;
+        for (auto page = address.value >> 14; page <= (last >> 14); ++page) {
+            if (page_read[page] >= OsRom) {
+                return Error::ReadOnly;
+            }
+        }
+    }
+    for (std::size_t i = 0; i < data.size(); ++i) {
+        const auto cursor = address.value + i;
+        banks[page_write[cursor >> 14]][cursor & BankAddressMask].data = data[i];
+    }
+    return Error::None;
+}
+
+CpcDebug::Error CPC::debug_write_memory(CpcDebug::PhysicalAddress address, const std::vector<byte>& data) {
+    using CpcDebug::Error;
+    if (execution_mode != ExecutionMode::Paused) {
+        return Error::NotPaused;
+    }
+    const int bank = debug_bank_index(address.bank);
+    if (bank < 0) {
+        return Error::InvalidBank;
+    }
+    if (!debug_range_fits(address.offset, data.size(), BankSize)) {
+        return Error::InvalidRange;
+    }
+    for (std::size_t i = 0; i < data.size(); ++i) {
+        banks[bank][address.offset + i].data = data[i];
+    }
+    return Error::None;
+}
+
+CpcDebug::Error CPC::debug_set_physical_breakpoint(CpcDebug::PhysicalAddress address, bool enabled) {
+    using CpcDebug::Error;
+    const int bank = debug_bank_index(address.bank);
+    if (bank < 0) {
+        return Error::InvalidBank;
+    }
+    if (address.offset >= BankSize) {
+        return Error::InvalidRange;
+    }
+    set_breakpoint(bank, address.offset, enabled);
+    return Error::None;
+}
+
+CpcDebug::Error CPC::debug_set_logical_breakpoint(CpcDebug::Session session, CpcDebug::LogicalAddress address,
+                                                 bool enabled, CpcDebug::LogicalBreakpointOrder order) {
+    using CpcDebug::Error;
+    if (address.value >= 0x10000) {
+        return Error::InvalidRange;
+    }
+    auto entry = logical_breakpoints.find(address.value);
+    if (entry == logical_breakpoints.end()) {
+        if (enabled) {
+            logical_breakpoints.emplace(address.value, std::vector<BreakpointMatch>{{session, ++logical_breakpoint_revision}});
+        }
+        return Error::None;
+    }
+    auto& matches = entry->second;
+    const auto match = std::find_if(matches.begin(), matches.end(),
+                                    [session](const auto& hit) { return hit.session == session; });
+    if (enabled && match == matches.end()) {
+        const auto position = order == CpcDebug::LogicalBreakpointOrder::FirstLogical ? matches.begin() : matches.end();
+        matches.insert(position, {session, ++logical_breakpoint_revision});
+    } else if (!enabled && match != matches.end()) {
+        matches.erase(match);
+        if (matches.empty()) {
+            logical_breakpoints.erase(entry);
+        }
+    }
+    return Error::None;
+}
+
+void CPC::debug_clear_resume_bypass() {
+    breakpoint_bypass.reset();
+}
+
+void CPC::debug_clear_logical_breakpoints(CpcDebug::Session session) {
+    for (auto entry = logical_breakpoints.begin(); entry != logical_breakpoints.end();) {
+        auto& matches = entry->second;
+        matches.erase(std::remove_if(matches.begin(), matches.end(),
+                                     [session](const auto& hit) { return hit.session == session; }), matches.end());
+        if (matches.empty()) {
+            entry = logical_breakpoints.erase(entry);
+        } else {
+            ++entry;
+        }
+    }
+}
+
+std::optional<CpcDebug::StopEvent> CPC::debug_last_stop() const {
+    return last_debug_stop;
+}
+
+DebuggerSnapshot CPC::create_debugger_snapshot(word disassembly_address, int disassembly_line_count,
+                                               word stack_address, int stack_line_count,
+                                               word hexdump_address, int hexdump_line_count,
+                                               const DebuggerDiscViewState& disc_view) {
+    DebuggerSnapshot snapshot;
+    static_cast<CpcDebug::CpuState&>(snapshot) = debug_cpu_state();
+    snapshot.valid = true;
+    snapshot.flags = static_cast<byte>(snapshot.af);
     std::copy(std::begin(registers), std::end(registers),
               snapshot.crtc_registers.begin());
     snapshot.crtc_selected_register = CRTC::selected_register;
@@ -451,6 +686,11 @@ DebuggerSnapshot CPC::create_debugger_snapshot(word disassembly_address, int dis
     snapshot.beam_y = beam.y;
     Debugger::capture_memory_views(snapshot, disassembly_address, disassembly_line_count,
                                    stack_address, stack_line_count, hexdump_address, hexdump_line_count);
+    if (!logical_breakpoints.empty()) {
+        for (auto& line : snapshot.disassembly) {
+            line.logical_breakpoint = logical_breakpoints.find(line.address) != logical_breakpoints.end();
+        }
+    }
     return snapshot;
 }
 
@@ -885,24 +1125,64 @@ bool CPC::complete_frame() {
     return submit_frame_audio();
 }
 
-inline bool CPC::execute_instruction() {
+bool CPC::stop_at_breakpoint(bool before_fetch) {
+    if (before_fetch && execution_mode == ExecutionMode::StepInto && step_into_ignores_breakpoints) {
+        return false;
+    }
+
+    const word pc = reg_PC;
+    const word bank = page_read[pc >> 14];
+    const auto bypass = before_fetch ? std::exchange(breakpoint_bypass, std::nullopt) : std::nullopt;
+    const auto suppressed = [&](const BreakpointMatch& match) {
+        return bypass && bypass->pc == pc && bypass->bank == bank &&
+               bypass->match.session == match.session && bypass->match.revision == match.revision;
+    };
+    const auto report = [&](const BreakpointMatch& match) {
+        breakpoint_bypass = BreakpointBypass{pc, bank, match};
+        report_debug_stop(match.session ? CpcDebug::StopReason::LogicalBreakpoint : CpcDebug::StopReason::PhysicalBreakpoint,
+                          match.session);
+        return true;
+    };
+
+    const BreakpointMatch physical{std::nullopt, physical_breakpoint_revision};
+    if (has_breakpoint(bank, pc & BankAddressMask) && !suppressed(physical)) {
+        return report(physical);
+    }
+    const auto entry = logical_breakpoints.find(pc);
+    if (entry != logical_breakpoints.end()) {
+        for (const auto& match : entry->second) {
+            if (!suppressed(match)) {
+                return report(match);
+            }
+        }
+    }
+    return false;
+}
+
+inline CPC::InstructionResult CPC::execute_instruction() {
+    const bool check_breakpoints = physical_breakpoints || !logical_breakpoints.empty();
+    if (check_breakpoints && stop_at_breakpoint(true)) {
+        return InstructionResult::BreakpointBeforeFetch;
+    }
     Z80::execute();
-    const bool pause_after_instruction =
-        execution_mode == ExecutionMode::StepInto ||
-        (execution_mode == ExecutionMode::StepOver && step_over_completed()) ||
-        (execution_mode == ExecutionMode::StepOut && step_out_completed()) ||
-        Debugger::is_breakpoint(reg_PC);
 
     if (!emulation_running) {
-        return true;
+        return InstructionResult::Executed;
     }
 
     const bool audio_ready = !frame_completed || complete_frame();
     // Honor a completed step or breakpoint before handling queued commands.
-    if (pause_after_instruction) {
-        pause();
+    using CpcDebug::StopReason;
+    if (execution_mode == ExecutionMode::StepInto) {
+        report_debug_stop(StopReason::StepInto);
+    } else if (execution_mode == ExecutionMode::StepOver && step_over_completed()) {
+        report_debug_stop(StopReason::StepOver);
+    } else if (execution_mode == ExecutionMode::StepOut && step_out_completed()) {
+        report_debug_stop(StopReason::StepOut);
+    } else if (check_breakpoints) {
+        stop_at_breakpoint(false);
     }
-    return audio_ready;
+    return audio_ready ? InstructionResult::Executed : InstructionResult::AudioPending;
 }
 
 void CPC::execute() {
@@ -914,7 +1194,7 @@ void CPC::execute() {
         }
 
         // Debugger commands are processed at a stable Z80 instruction boundary.
-        if (!execute_instruction()) {
+        if (execute_instruction() == InstructionResult::AudioPending) {
             wait_for_frame_audio();
         }
     }

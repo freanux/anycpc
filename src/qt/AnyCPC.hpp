@@ -191,6 +191,7 @@ private:
     std::vector<ScreenshotRequest> pending_screenshots;
     EmulationRuntimeStatus last_runtime_status;
     bool runtime_status_published = false;
+    std::optional<GdbRsp::Controller> gdb_controller;
 
     void init_main();
     void init_keyboard();

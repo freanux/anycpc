@@ -78,6 +78,13 @@ private:
     word read_word(word address);
     void write_word(word address, word content);
     void clear_bank_data(int first_bank, int end_bank);
+    bool has_breakpoint(word bank, word offset) const {
+        return (banks[bank][offset].debug_flags & BreakpointFlag) != 0;
+    }
+    void set_breakpoint(word bank, word offset, bool enabled);
+
+    std::size_t physical_breakpoints = 0;
+    uint64_t physical_breakpoint_revision = 0;
 };
 
 #endif

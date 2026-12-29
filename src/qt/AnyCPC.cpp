@@ -462,6 +462,7 @@ void AnyCPC::wait_for_emulation_event() {
 }
 
 void AnyCPC::state_changed() {
+    if (gdb_controller) gdb_controller->state_changed();
     if (get_execution_mode() == CPC::ExecutionMode::Paused) {
         if (!disassembly_contains_address(debugger_disassembly_address, reg_PC,
                                           debugger_disassembly_line_count)) {
@@ -846,6 +847,7 @@ void AnyCPC::process_keyboard_events() {
 EmulationUiState AnyCPC::create_ui_state() {
     EmulationUiState state;
     state.execution_mode = get_execution_mode();
+    state.gdb_attached = gdb_controller.has_value();
     state.disk_a_inserted = is_disk_inserted(0);
     state.disk_b_inserted = is_disk_inserted(1);
     for (int drive = 0; drive < 2; ++drive) {
@@ -1099,8 +1101,80 @@ void AnyCPC::destroy_object() {
     SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
 }
 
+namespace {
+
+bool allowed_during_remote_control(EmulationCommand command) {
+    switch (command) {
+    case EmulationCommand::GdbAttach:
+    case EmulationCommand::GdbRequest:
+    case EmulationCommand::GdbDisconnect:
+    case EmulationCommand::Shutdown:
+    case EmulationCommand::Pause:
+    case EmulationCommand::ReleaseAllKeys:
+    case EmulationCommand::RefreshDisplay:
+    case EmulationCommand::DebuggerNavigate:
+    case EmulationCommand::DebuggerSaveBreakpoints:
+    case EmulationCommand::DebuggerSetDisassemblySettings:
+    case EmulationCommand::DebuggerFindInstruction:
+    case EmulationCommand::DebuggerSetDisassemblyLineCount:
+    case EmulationCommand::DebuggerSetStackAddress:
+    case EmulationCommand::DebuggerSetStackLineCount:
+    case EmulationCommand::DebuggerSetHexdumpAddress:
+    case EmulationCommand::DebuggerSetHexdumpLineCount:
+    case EmulationCommand::DebuggerFindMemory:
+    case EmulationCommand::DebuggerSaveMemory:
+    case EmulationCommand::DebuggerSetMemoryView:
+    case EmulationCommand::DebuggerSetDiscView:
+    case EmulationCommand::SaveSnapshot:
+    case EmulationCommand::SaveScreenshot:
+    case EmulationCommand::SaveRawScreenshot:
+    case EmulationCommand::SetMonitorType:
+    case EmulationCommand::SetMonitorSettings:
+    case EmulationCommand::SetEmulationSpeed:
+        return true;
+    default:
+        return false;
+    }
+}
+
+} // namespace
+
 void AnyCPC::process_command(const EmulationMessage& msg) {
+    if (gdb_controller && !allowed_during_remote_control(msg.command)) return;
     switch (msg.command) {
+        case EmulationCommand::GdbAttach: {
+            const auto& link = static_cast<const CommandParameterGdbConnection&>(*msg.parameter).connection;
+            if (gdb_controller || !link->open.load()) break;
+            gdb_controller.emplace(*this, link);
+            const bool already_paused = get_execution_mode() == CPC::ExecutionMode::Paused;
+            gdb_controller->attach();
+            if (already_paused) publish_ui_state();
+            break;
+        }
+
+        case EmulationCommand::GdbRequest: {
+            const auto& parameter = static_cast<const CommandParameterGdbRequest&>(*msg.parameter);
+            if (!gdb_controller || !gdb_controller->is(parameter.connection) || !parameter.connection->open.load()) break;
+            if (parameter.request.operation == GdbRsp::Operation::Detach) {
+                gdb_controller->detach();
+                gdb_controller.reset();
+                publish_ui_state();
+                parameter.connection->reply(GdbRsp::Result{});
+            } else if (gdb_controller->request(parameter.request)) {
+                if (parameter.request.operation == GdbRsp::Operation::Breakpoint) publish_ui_state();
+                else state_changed();
+            }
+            break;
+        }
+
+        case EmulationCommand::GdbDisconnect: {
+            const auto& link = static_cast<const CommandParameterGdbConnection&>(*msg.parameter).connection;
+            if (!gdb_controller || !gdb_controller->is(link)) break;
+            gdb_controller->detach();
+            gdb_controller.reset();
+            publish_ui_state();
+            break;
+        }
         case EmulationCommand::ReleaseAllKeys: {
             reset_matrix();
             break;
@@ -1213,66 +1287,15 @@ void AnyCPC::process_command(const EmulationMessage& msg) {
 
             const auto& parameter =
                 static_cast<const CommandParameterDebuggerZ80Register&>(*msg.parameter);
-            switch (parameter.reg) {
-                case DebuggerZ80Register::AF:
-                    set_AF(parameter.value);
-                    break;
-                case DebuggerZ80Register::F:
-                    set_F(static_cast<byte>(parameter.value));
-                    break;
-                case DebuggerZ80Register::HL:
-                    reg_HL = parameter.value;
-                    break;
-                case DebuggerZ80Register::DE:
-                    reg_DE = parameter.value;
-                    break;
-                case DebuggerZ80Register::BC:
-                    set_BC(parameter.value);
-                    break;
-                case DebuggerZ80Register::IX:
-                    reg_IX = parameter.value;
-                    break;
-                case DebuggerZ80Register::IY:
-                    reg_IY = parameter.value;
-                    break;
-                case DebuggerZ80Register::AFAlt:
-                    reg_AF_ = parameter.value;
-                    break;
-                case DebuggerZ80Register::HLAlt:
-                    reg_HL_ = parameter.value;
-                    break;
-                case DebuggerZ80Register::DEAlt:
-                    reg_DE_ = parameter.value;
-                    break;
-                case DebuggerZ80Register::BCAlt:
-                    reg_BC_ = parameter.value;
-                    break;
-                case DebuggerZ80Register::SP:
-                    reg_SP = parameter.value;
-                    if (!stack_contains_address(debugger_stack_address, reg_SP,
-                                                debugger_stack_line_count)) {
-                        debugger_stack_address = reg_SP;
-                    }
-                    break;
-                case DebuggerZ80Register::PC:
-                    reg_PC = parameter.value;
-                    if (!disassembly_contains_address(debugger_disassembly_address, reg_PC,
-                                                      debugger_disassembly_line_count)) {
-                        debugger_disassembly_address = reg_PC;
-                    }
-                    break;
-                case DebuggerZ80Register::I:
-                    int_I = static_cast<byte>(parameter.value);
-                    break;
-                case DebuggerZ80Register::R:
-                    refresh_latch = static_cast<byte>(parameter.value & 0x80);
-                    refresh_counter = static_cast<byte>(parameter.value & 0x7f);
-                    break;
-                case DebuggerZ80Register::IM:
-                    if (parameter.value <= 2) {
-                        int_IM = static_cast<byte>(parameter.value);
-                    }
-                    break;
+            if (debug_write_register(parameter.reg, parameter.value) == CpcDebug::Error::None) {
+                if (parameter.reg == CpcDebug::Register::SP &&
+                    !stack_contains_address(debugger_stack_address, reg_SP, debugger_stack_line_count)) {
+                    debugger_stack_address = reg_SP;
+                }
+                if (parameter.reg == CpcDebug::Register::PC &&
+                    !disassembly_contains_address(debugger_disassembly_address, reg_PC, debugger_disassembly_line_count)) {
+                    debugger_disassembly_address = reg_PC;
+                }
             }
             publish_ui_state();
             break;

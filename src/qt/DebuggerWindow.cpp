@@ -214,6 +214,13 @@ DebuggerWindow::DebuggerWindow(EmulationCommandQueue& command_queue, QWidget *pa
     setAttribute(Qt::WA_QuitOnClose, false);
     setMinimumHeight(724);
 
+    // Give GDB's temporary-breakpoint steps time to reach their stop.
+    remote_continue_hide_timer.setSingleShot(true);
+    remote_continue_hide_timer.setInterval(150);
+    connect(&remote_continue_hide_timer, &QTimer::timeout, this, [this] {
+        if (gdb_attached && execution_mode == CPC::ExecutionMode::Running) hide();
+    });
+
     setFont(debugger_font());
 
     create_layout();
@@ -300,17 +307,17 @@ void DebuggerWindow::create_layout()
             [this](unsigned int value) {
         if (execution_mode != CPC::ExecutionMode::Paused) return;
         command_queue.push<CommandParameterDebuggerZ80Register>(
-            EmulationCommand::DebuggerSetZ80Register, DebuggerZ80Register::F,
+            EmulationCommand::DebuggerSetZ80Register, CpcDebug::Register::F,
             static_cast<word>(value));
     });
 
-    const std::array<DebuggerZ80Register, RegisterCount> z80_registers = {{
-        DebuggerZ80Register::AF, DebuggerZ80Register::HL, DebuggerZ80Register::DE,
-        DebuggerZ80Register::BC, DebuggerZ80Register::IX, DebuggerZ80Register::IY,
-        DebuggerZ80Register::AFAlt, DebuggerZ80Register::HLAlt,
-        DebuggerZ80Register::DEAlt, DebuggerZ80Register::BCAlt,
-        DebuggerZ80Register::SP, DebuggerZ80Register::PC, DebuggerZ80Register::I,
-        DebuggerZ80Register::R, DebuggerZ80Register::IM
+    const std::array<CpcDebug::Register, RegisterCount> z80_registers = {{
+        CpcDebug::Register::AF, CpcDebug::Register::HL, CpcDebug::Register::DE,
+        CpcDebug::Register::BC, CpcDebug::Register::IX, CpcDebug::Register::IY,
+        CpcDebug::Register::AFAlt, CpcDebug::Register::HLAlt,
+        CpcDebug::Register::DEAlt, CpcDebug::Register::BCAlt,
+        CpcDebug::Register::SP, CpcDebug::Register::PC, CpcDebug::Register::I,
+        CpcDebug::Register::R, CpcDebug::Register::IM
     }};
     for (size_t index = 0; index < register_values.size(); ++index) {
         HexValueEdit *edit = register_values[index];
@@ -1490,6 +1497,7 @@ void DebuggerWindow::save_memory_binary(word initial_address)
 
 void DebuggerWindow::load_memory_binary(word initial_address)
 {
+    if (gdb_attached) return;
     const auto address = ask_hex_value(
         this, tr("Load binary file into memory"), tr("At:"), initial_address);
     if (!address) return;
@@ -1528,12 +1536,14 @@ void DebuggerWindow::load_memory_binary(word initial_address)
 
 void DebuggerWindow::toggle_breakpoint()
 {
+    if (gdb_attached) return;
     command_queue.push<CommandParameterDebuggerBreakpoint>(
         EmulationCommand::DebuggerToggleBreakpoint, debug_action_address());
 }
 
 void DebuggerWindow::clear_all_breakpoints()
 {
+    if (gdb_attached) return;
     command_queue.push(EmulationCommand::DebuggerClearBreakpoints);
 }
 
@@ -1599,7 +1609,7 @@ void DebuggerWindow::update_disc_view(const DebuggerDiscSnapshot& snapshot)
     disc_track->setEnabled(inserted);
     disc_read_only->setVisible(write_protected);
     const bool disc_editable =
-        execution_mode == CPC::ExecutionMode::Paused && inserted &&
+        execution_mode == CPC::ExecutionMode::Paused && !gdb_attached && inserted &&
         !write_protected && snapshot.track_size > 0;
     disc_dump_view->set_byte_editing_enabled(
         disc_editable,
@@ -1664,7 +1674,12 @@ void DebuggerWindow::set_rom_sources(const std::array<RomSource, 17>& sources)
 
 void DebuggerWindow::apply_emulation_ui_state(const EmulationUiState& state)
 {
+    if (!gdb_attached && state.gdb_attached && inline_assembler_dialog) inline_assembler_dialog->close();
+    gdb_attached = state.gdb_attached;
     execution_mode = state.execution_mode;
+    if (!gdb_attached || execution_mode != CPC::ExecutionMode::Running) {
+        remote_continue_hide_timer.stop();
+    }
     update_controls();
 
     if (state.debugger.valid) {
@@ -1679,11 +1694,17 @@ void DebuggerWindow::apply_emulation_ui_state(const EmulationUiState& state)
         if (inline_assembler_button) inline_assembler_button->setEnabled(true);
         if (inline_assembler_dialog) inline_assembler_dialog->close();
         if (find_instruction_dialog) find_instruction_dialog->reject();
-        hide();
+        if (!gdb_attached) {
+            hide();
+        } else if (isVisible() && !remote_continue_hide_timer.isActive()) {
+            remote_continue_hide_timer.start();
+        }
     } else if (execution_mode == CPC::ExecutionMode::Paused) {
         show();
-        raise();
-        activateWindow();
+        if (!gdb_attached) {
+            raise();
+            activateWindow();
+        }
     }
 }
 
@@ -1697,7 +1718,11 @@ void DebuggerWindow::update_controls()
         case CPC::ExecutionMode::StepOut: state_value->setText(tr("Step Out")); break;
     }
 
-    const bool registers_editable = execution_mode == CPC::ExecutionMode::Paused;
+    if (gdb_attached) {
+        if (execution_mode == CPC::ExecutionMode::Paused) state_value->setText(tr("Paused (GDB control)"));
+        if (execution_mode == CPC::ExecutionMode::Running) state_value->setText(tr("Running (GDB control)"));
+    }
+    const bool registers_editable = execution_mode == CPC::ExecutionMode::Paused && !gdb_attached;
     for (HexValueEdit *value : register_values) {
         if (!value) continue;
         value->setReadOnly(!registers_editable);
@@ -1853,7 +1878,7 @@ void DebuggerWindow::update_snapshot(const DebuggerSnapshot& snapshot)
         }
     }
     const bool tape_block_editable =
-        execution_mode == CPC::ExecutionMode::Paused &&
+        execution_mode == CPC::ExecutionMode::Paused && !gdb_attached &&
         snapshot.tape_inserted && !snapshot.tape_blocks.empty();
     tape_block->setEnabled(tape_block_editable);
     tape_block->setFocusPolicy(
@@ -1897,7 +1922,7 @@ void DebuggerWindow::update_snapshot(const DebuggerSnapshot& snapshot)
 
 void DebuggerWindow::closeEvent(QCloseEvent *event)
 {
-    if (execution_mode == CPC::ExecutionMode::Paused) {
+    if (execution_mode == CPC::ExecutionMode::Paused && !gdb_attached) {
         command_queue.push(EmulationCommand::Run);
     }
     event->accept();

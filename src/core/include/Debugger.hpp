@@ -54,6 +54,7 @@ public:
 
 private:
     char make_byte_char(byte value);
+    void disassemble(word in_address, disassembly_t *out_data, bool cpu_fetch);
     byte get_byte_debug(word address);
     int get_debug_page(word address) const;
     int is_walkpoint(word address);

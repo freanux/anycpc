@@ -1,7 +1,7 @@
 #ifndef DEBUGGERSNAPSHOT_HPP
 #define DEBUGGERSNAPSHOT_HPP
 
-#include "Types.hpp"
+#include "CpcDebug.hpp"
 #include "DebuggerDiscView.hpp"
 #include "DebuggerMemoryView.hpp"
 
@@ -13,6 +13,7 @@ struct DebuggerDisassemblyLine {
     word address = 0;
     bool current_pc = false;
     bool breakpoint = false;
+    bool logical_breakpoint = false;
     bool walkpoint = false;
     std::string hexcode;
     std::string opcode;
@@ -49,28 +50,9 @@ struct DebuggerDiscSnapshot {
     std::vector<DebuggerDiscDumpLine> lines;
 };
 
-struct DebuggerSnapshot {
+struct DebuggerSnapshot : CpcDebug::CpuState {
     bool valid = false;
-
-    word af = 0;
-    word hl = 0;
-    word de = 0;
-    word bc = 0;
-    word ix = 0;
-    word iy = 0;
-    word af_alt = 0;
-    word hl_alt = 0;
-    word de_alt = 0;
-    word bc_alt = 0;
-    word sp = 0;
-    word pc = 0;
-
-    byte i = 0;
-    byte r = 0;
-    byte im = 0;
     byte flags = 0;
-    bool iff1 = false;
-    bool iff2 = false;
 
     std::array<byte, 18> crtc_registers{};
     byte crtc_selected_register = 0;

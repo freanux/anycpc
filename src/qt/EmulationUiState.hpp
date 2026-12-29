@@ -29,6 +29,7 @@ struct EmulationUiState {
     std::string printer_filename;
     bool printer_online = false;
     DebuggerSnapshot debugger;
+    bool gdb_attached = false;
 };
 
 #endif // EMULATIONUISTATE_HPP

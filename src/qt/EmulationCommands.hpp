@@ -2,11 +2,13 @@
 #define EMULATIONCOMMANDS_HPP
 
 #include "CommandQueue.hpp"
+#include "CpcDebug.hpp"
 #include "CRTC.hpp"
 #include "DebuggerDiscView.hpp"
 #include "DebuggerDisassemblySettings.hpp"
 #include "DebuggerMemoryView.hpp"
 #include "EmulationTypes.hpp"
+#include "GdbController.hpp"
 #include "KeyboardMapping.hpp"
 #include "JoystickConfiguration.hpp"
 #include "MediaSource.hpp"
@@ -21,6 +23,9 @@
 #include <vector>
 
 enum class EmulationCommand {
+    GdbAttach,
+    GdbRequest,
+    GdbDisconnect,
     ReleaseAllKeys,
     RefreshDisplay,
     Shutdown,
@@ -94,6 +99,18 @@ enum class EmulationCommand {
 
 /* ---- */
 
+struct CommandParameterGdbConnection : CommandParameter {
+    explicit CommandParameterGdbConnection(std::shared_ptr<GdbRsp::Connection> connection)
+        : connection(std::move(connection)) {}
+    std::shared_ptr<GdbRsp::Connection> connection;
+};
+
+struct CommandParameterGdbRequest final : CommandParameterGdbConnection {
+    CommandParameterGdbRequest(std::shared_ptr<GdbRsp::Connection> connection, GdbRsp::Request request)
+        : CommandParameterGdbConnection(std::move(connection)), request(std::move(request)) {}
+    GdbRsp::Request request;
+};
+
 enum class DebuggerNavigation {
     FollowPC,
     PreviousInstruction,
@@ -122,30 +139,11 @@ struct CommandParameterDebuggerBreakpointFile final : CommandParameter {
     std::string filename;
 };
 
-enum class DebuggerZ80Register {
-    AF,
-    F,
-    HL,
-    DE,
-    BC,
-    IX,
-    IY,
-    AFAlt,
-    HLAlt,
-    DEAlt,
-    BCAlt,
-    SP,
-    PC,
-    I,
-    R,
-    IM
-};
-
 struct CommandParameterDebuggerZ80Register final : CommandParameter {
-    CommandParameterDebuggerZ80Register(DebuggerZ80Register reg, word value)
+    CommandParameterDebuggerZ80Register(CpcDebug::Register reg, word value)
         : reg(reg), value(value) { }
 
-    DebuggerZ80Register reg;
+    CpcDebug::Register reg;
     word value;
 };
 

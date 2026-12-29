@@ -637,8 +637,9 @@ char Debugger::make_byte_char(byte value) {
 }
 
 void Debugger::toggle_breakpoint(word address) {
-    const int page = get_debug_page(address);
-    memory.banks[page][address & Memory::BankAddressMask].debug_flags ^= Memory::BreakpointFlag;
+    const word page = get_debug_page(address);
+    const word offset = address & Memory::BankAddressMask;
+    memory.set_breakpoint(page, offset, !memory.has_breakpoint(page, offset));
 }
 
 byte Debugger::read_debug_byte(word address) {
@@ -905,19 +906,27 @@ void Debugger::set_memory_view_state(const DebuggerMemoryViewState& state) {
 }
 
 #define fetch_fill_byte() { \
-    dbyte = get_byte_debug(out_data->next_address++); \
+    dbyte = fetch_byte(out_data->next_address++); \
     fill_byte(); \
 }
 
 #define fetch_fill_byte2() { \
-    dbyte2 = get_byte_debug(out_data->next_address++); \
+    dbyte2 = fetch_byte(out_data->next_address++); \
     sprintf(hexcode_ptr, "%02X ", dbyte2); \
     hexcode_ptr += 3; \
     *remark_ptr++ = make_byte_char(dbyte2); \
 }
 
 void Debugger::disassemble(word in_address, Debugger::disassembly_t *out_data) {
+    disassemble(in_address, out_data, false);
+}
+
+void Debugger::disassemble(word in_address, Debugger::disassembly_t *out_data, bool cpu_fetch) {
     static const int LenWorkingArea = 40;
+    const auto fetch_byte = [this, cpu_fetch](word address) {
+        const word bank = cpu_fetch ? memory.page_read[address >> 14] : get_debug_page(address);
+        return memory.banks[bank][address & Memory::BankAddressMask].data;
+    };
 
     int defb, offset_first;
     char *hexcode_ptr, *remark_ptr;
@@ -1138,12 +1147,11 @@ int Debugger::is_walkpoint(word address) {
 }
 
 int Debugger::is_breakpoint(word address) {
-    const auto& cell = memory.banks[get_debug_page(address)][address & Memory::BankAddressMask];
-    return (cell.debug_flags & Memory::BreakpointFlag) != 0;
+    return memory.has_breakpoint(get_debug_page(address), address & Memory::BankAddressMask);
 }
 
 void Debugger::set_walkpoint(word address) {
-    memory.banks[get_debug_page(address)][address & Memory::BankAddressMask].debug_flags |= Memory::WalkpointFlag;
+    memory.banks[memory.page_read[address >> 14]][address & Memory::BankAddressMask].debug_flags |= Memory::WalkpointFlag;
 #ifdef ANYCPC_Z80_TRACE
     z80_trace::walkpoint(address);
 #endif

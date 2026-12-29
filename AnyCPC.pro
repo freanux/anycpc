@@ -1,6 +1,6 @@
 !equals(QT_MAJOR_VERSION, 6): error("AnyCPC requires Qt 6. Use qmake6 or select a Qt 6 kit in Qt Creator.")
 
-QT += widgets
+QT += widgets network
 TARGET = anycpc
 
 CONFIG += \
@@ -28,10 +28,13 @@ INCLUDEPATH += \
     src \
     src/core/include \
     src/io \
+    src/gdb \
     src/qt \
     src/qt/display
 
 SOURCES += \
+    src/gdb/RspSession.cpp \
+    src/gdb/GdbTcpServer.cpp \
     src/qt/ApplicationSettings.cpp \
     src/qt/ByteDumpView.cpp \
     src/qt/display/CpcDisplayRenderer.cpp \
@@ -44,6 +47,7 @@ SOURCES += \
     src/qt/DisassemblyView.cpp \
     src/qt/EmulationSpeedDialog.cpp \
     src/qt/EmulationThread.cpp \
+    src/qt/GdbController.cpp \
     src/qt/HexInputDialog.cpp \
     src/qt/HexValueEdit.cpp \
     src/qt/HexdumpModel.cpp \
@@ -99,7 +103,15 @@ contains(CONFIG, vdu_phosphor_test) {
     QMAKE_CXXFLAGS += -fno-access-control
 }
 
+contains(CONFIG, qt_debug_test) {
+    TARGET = anycpc-qt-debug-test
+    SOURCES -= src/qt/main.cpp
+    SOURCES += tests/qt_debug.cpp
+}
+
 HEADERS += \
+    src/gdb/RspSession.hpp \
+    src/gdb/GdbTcpServer.hpp \
     src/AnyCPCVersion.hpp \
     src/qt/ApplicationSettings.hpp \
     src/qt/ByteDumpView.hpp \
@@ -119,6 +131,7 @@ HEADERS += \
     src/qt/EmulationThread.hpp \
     src/qt/EmulationTypes.hpp \
     src/qt/EmulationUiState.hpp \
+    src/qt/GdbController.hpp \
     src/qt/HexInputDialog.hpp \
     src/qt/HexValueEdit.hpp \
     src/qt/HexdumpModel.hpp \
@@ -140,6 +153,7 @@ HEADERS += \
     src/qt/MessageBoxRequest.hpp \
     src/qt/AnyCPC.hpp \
     src/core/include/CPC.hpp \
+    src/core/include/CpcDebug.hpp \
     src/core/include/CRTC.hpp \
     src/core/include/DSK.hpp \
     src/core/include/DataReader.hpp \

@@ -31,6 +31,7 @@ void DisassemblyMarkerDelegate::paint(QPainter *painter, const QStyleOptionViewI
 
     const bool walkpoint = index.data(DisassemblyModel::WalkpointRole).toBool();
     const bool breakpoint = index.data(DisassemblyModel::BreakpointRole).toBool();
+    const bool logical_breakpoint = index.data(DisassemblyModel::LogicalBreakpointRole).toBool();
     const bool current_pc = index.data(DisassemblyModel::CurrentPcRole).toBool();
     const int center_y = option.rect.center().y();
 
@@ -43,10 +44,24 @@ void DisassemblyMarkerDelegate::paint(QPainter *painter, const QStyleOptionViewI
         painter->drawEllipse(QPoint(option.rect.left() + 7, center_y), 2, 2);
     }
 
-    if (breakpoint) {
-        painter->setPen(QColor(130, 20, 20));
-        painter->setBrush(QColor(220, 45, 45));
-        painter->drawEllipse(QPoint(option.rect.left() + 19, center_y), 6, 6);
+    if (breakpoint || logical_breakpoint) {
+        const QPoint center(option.rect.left() + 19, center_y);
+        const auto draw_breakpoint = [&](bool logical) {
+            painter->setPen(logical ? QColor(10, 92, 80) : QColor(130, 20, 20));
+            painter->setBrush(logical ? QColor(30, 180, 152) : QColor(220, 45, 45));
+            painter->drawEllipse(center, 6, 6);
+        };
+        if (breakpoint) draw_breakpoint(false);
+        if (logical_breakpoint) {
+            painter->save();
+            if (breakpoint) {
+                painter->setClipRect(QRect(center.x(), option.rect.top(),
+                                           option.rect.right() - center.x() + 1, option.rect.height()),
+                                     Qt::IntersectClip);
+            }
+            draw_breakpoint(true);
+            painter->restore();
+        }
     }
 
     if (current_pc) {

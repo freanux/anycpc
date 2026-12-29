@@ -20,6 +20,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -90,7 +91,7 @@ public:
     void quit();
     void resume();
     void pause();
-    void step_into();
+    void step_into(CpcDebug::StepBreakpointPolicy policy = CpcDebug::StepBreakpointPolicy::Check);
     void step_over();
     void step_out();
     void reset();
@@ -106,6 +107,27 @@ public:
     void load_binary(const std::vector<byte>& data, word address);
     ExecutionMode get_execution_mode() const;
     uint64_t get_t_state() const;
+
+    // Call on the emulation owner thread at an instruction boundary.
+    CpcDebug::CpuState debug_cpu_state();
+    // PC writes preserve the HALT latch and do not execute a guest instruction.
+    CpcDebug::Error debug_write_register(CpcDebug::Register reg, uint32_t value);
+    CpcDebug::Mapping debug_mapping() const;
+    CpcDebug::Error debug_read_memory(CpcDebug::LogicalAddress address, std::size_t size,
+                                     std::vector<byte>& data) const;
+    CpcDebug::Error debug_read_memory(CpcDebug::PhysicalAddress address, std::size_t size,
+                                     std::vector<byte>& data) const;
+    CpcDebug::Error debug_write_memory(CpcDebug::LogicalAddress address, const std::vector<byte>& data,
+                                      CpcDebug::LogicalWrite target = CpcDebug::LogicalWrite::VisibleRam);
+    CpcDebug::Error debug_write_memory(CpcDebug::PhysicalAddress address, const std::vector<byte>& data);
+    CpcDebug::Error debug_set_physical_breakpoint(CpcDebug::PhysicalAddress address, bool enabled);
+    CpcDebug::Error debug_set_logical_breakpoint(CpcDebug::Session session, CpcDebug::LogicalAddress address,
+                                                bool enabled,
+                                                CpcDebug::LogicalBreakpointOrder order =
+                                                    CpcDebug::LogicalBreakpointOrder::Append);
+    void debug_clear_resume_bypass();
+    void debug_clear_logical_breakpoints(CpcDebug::Session session);
+    std::optional<CpcDebug::StopEvent> debug_last_stop() const;
 
 protected:
     static const int DebuggerDisassemblyLineCount = 18;
@@ -140,8 +162,22 @@ protected:
     virtual void state_changed() {}
 
 private:
+    struct BreakpointMatch {
+        std::optional<CpcDebug::Session> session;
+        uint64_t revision;
+    };
+
+    struct BreakpointBypass {
+        word pc;
+        word bank;
+        BreakpointMatch match;
+    };
+
+    enum class InstructionResult { Executed, AudioPending, BreakpointBeforeFetch };
+
     bool emulation_running;
     bool slice_audio_pending = false;
+    bool step_into_ignores_breakpoints = false;
     ExecutionMode execution_mode;
     MemoryType memory_type;
     TVSystem tv_system;
@@ -158,6 +194,11 @@ private:
     int autotype_counter;
     std::optional<word> pending_fdc_write_port;
     byte pending_fdc_write_value = 0;
+
+    std::optional<CpcDebug::StopEvent> last_debug_stop;
+    std::optional<BreakpointBypass> breakpoint_bypass;
+    std::map<word, std::vector<BreakpointMatch>> logical_breakpoints;
+    uint64_t logical_breakpoint_revision = 0;
 
     std::string autotype_text;
 
@@ -184,7 +225,9 @@ private:
     void advance_components(int t_states, int fdc_t_states);
     void load_roms();
     void execute();
-    bool execute_instruction();
+    InstructionResult execute_instruction();
+    bool stop_at_breakpoint(bool before_fetch);
+    void report_debug_stop(CpcDebug::StopReason reason, std::optional<CpcDebug::Session> session = std::nullopt);
     bool complete_frame();
     void wait_for_frame_audio();
     bool submit_frame_audio();

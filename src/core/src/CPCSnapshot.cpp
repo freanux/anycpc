@@ -152,6 +152,7 @@ void CPC::load_snapshot(const std::vector<byte>& snapshot)
     }
 
     stop_autotype();
+    breakpoint_bypass.reset();
     Z80::reset();
     GateArray::reset();
     VDU::reset();

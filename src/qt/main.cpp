@@ -6,6 +6,7 @@
 #include <QCommandLineParser>
 #include <QIcon>
 
+#include <algorithm>
 #include <cstdio>
 #include <exception>
 
@@ -17,11 +18,29 @@ int main(int argc, char *argv[]) {
     QGuiApplication::setDesktopFileName(QStringLiteral("anycpc"));
 
     QCommandLineParser parser;
+    parser.addHelpOption();
+    parser.addVersionOption();
+    const QCommandLineOption gdb_port_option(QStringLiteral("gdb-port"),
+        QStringLiteral("Listen for GDB on IPv4 loopback."), QStringLiteral("PORT"));
+    parser.addOption(gdb_port_option);
     parser.process(a);
+
+    uint16_t gdb_port = 0;
+    if (parser.isSet(gdb_port_option)) {
+        const auto value = parser.value(gdb_port_option);
+        bool valid;
+        const auto port = value.toUInt(&valid, 10);
+        if (!valid || port == 0 || port > 65535 ||
+            !std::all_of(value.begin(), value.end(), [](QChar c) { return c >= u'0' && c <= u'9'; })) {
+            std::fprintf(stderr, "--gdb-port requires a port from 1 to 65535.\n");
+            return 1;
+        }
+        gdb_port = static_cast<uint16_t>(port);
+    }
 
     try {
         QApplication::setWindowIcon(QIcon::fromTheme(QStringLiteral("anycpc")));
-        MainWindow w;
+        MainWindow w(nullptr, gdb_port);
         w.show();
         return QApplication::exec();
     } catch (const std::exception& error) {

@@ -26,7 +26,8 @@ public:
         AddressRole = Qt::UserRole,
         CurrentPcRole,
         BreakpointRole,
-        WalkpointRole
+        WalkpointRole,
+        LogicalBreakpointRole
     };
 
     explicit DisassemblyModel(QObject *parent = nullptr);

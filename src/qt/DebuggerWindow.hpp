@@ -2,6 +2,7 @@
 #define DEBUGGERWINDOW_HPP
 
 #include <QMainWindow>
+#include <QTimer>
 
 #include "EmulationCommands.hpp"
 #include "EmulationUiState.hpp"
@@ -75,6 +76,8 @@ private:
 
     EmulationCommandQueue& command_queue;
     CPC::ExecutionMode execution_mode;
+    bool gdb_attached = false;
+    QTimer remote_continue_hide_timer;
 
     std::array<HexValueEdit *, RegisterCount> register_values;
     std::array<HexValueEdit *, 18> crtc_register_values;
